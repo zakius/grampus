@@ -4,7 +4,7 @@
 #   export  write the commits in work/src back to patches/ and patches/series
 #   build   compile work/src in the build container (work/build)
 #   shot    screenshot work/build's Dolphin showing sample files, under Xvfb
-#   rpm     rebuild Fedora's dolphin package with the patches (work/rpms)
+#   rpm     build the grampus package from Fedora's dolphin source (work/rpms)
 #   release rpm, then publish it as a GitHub release and in repo.zakius.xyz
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -66,12 +66,12 @@ release)
         exit 1
     fi
     "$0" rpm
-    tag=v$(rpm -qp --qf '%{version}-%{release}' work/rpms/dolphin-2*.rpm)
+    tag=v$(rpm -qp --qf '%{version}-%{release}' work/rpms/grampus-2*.rpm)
     git tag "$tag"
     git push -q origin main "$tag"
     gh release create "$tag" --title "$tag" \
         --notes "Fedora's dolphin $version with: $(grep -v '^#' patches/series | sed 's/\.patch$//' | paste -sd, | sed 's/,/, /g')" \
-        work/rpms/dolphin-2*.rpm work/rpms/dolphin-libs-2*.rpm
+        work/rpms/grampus-2*.rpm
     # repo.zakius.xyz picks up the new release.
     gh api repos/zakius/repo/dispatches -f event_type=release
     ;;

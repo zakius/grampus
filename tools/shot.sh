@@ -16,7 +16,7 @@ touch "Report final version 2024.pdf" my_project_notes.txt IMG_20240512_183045.j
 Xvfb :99 -screen 0 1400x900x24 > /dev/null 2>&1 &
 sleep 1
 openbox > /dev/null 2>&1 &
-dbus-run-session -- /grampus/work/build/bin/dolphin --new-window /tmp/sample > /tmp/dolphin.log 2>&1 &
+dbus-run-session -- /grampus/work/build/bin/grampus --new-window /tmp/sample > /tmp/dolphin.log 2>&1 &
 sleep 6
 xdotool search --sync --onlyvisible --class dolphin windowsize --sync "$width" 600 windowmove 0 0
 sleep 2

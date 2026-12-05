@@ -1,6 +1,6 @@
 # grampus
 
-grampus is KDE's Dolphin with some of Windows Explorer's habits. It is Fedora's own `dolphin` package rebuilt with a few patches, so it installs over Dolphin and keeps Dolphin's name, settings and integration.
+grampus is KDE's Dolphin with some of Windows Explorer's habits. It is built from Fedora's `dolphin` source package with a few patches, and installs next to Dolphin as its own app, `io.github.zakius.grampus`: the `grampus` program, its library, and its desktop entry. Its settings are its own too (`~/.config/grampusrc`, `~/.local/share/kxmlgui5/grampus/`, `~/.local/share/grampus/`).
 
 Grampus is the genus of Risso's dolphin. As an old English word, it also means a loud, grumpy person.
 
@@ -9,6 +9,7 @@ Grampus is the genus of Risso's dolphin. As an old English word, it also means a
 - Context menus open when the right button is released, as on Windows.
 - A right-button drag asks whether to move, copy or link on drop.
 - Service menu actions, such as Ark's archive actions, come right after "Open With", near the cursor, as on Windows 10. "Copy To" and "Move To" follow, then Cut, Copy, Rename and Delete.
+- It is its own app: separate program, library, D-Bus names, desktop entry and settings, so Dolphin stays installed and untouched.
 - The icon view lays out a regular grid as Explorer does. Cells are a little wider than the icon, gaps stay fixed when the window is resized, and every row is equally tall. Names wrap only where a line may break (spaces, after hyphens), take at most two lines, and end in "…" before the extension.
 
 ## Commands
@@ -21,7 +22,7 @@ Grampus is the genus of Risso's dolphin. As an old English word, it also means a
 | `./grampus export` | Writes the commits in `work/src` back to `patches/` and `patches/series`. |
 | `./grampus build` | Compiles `work/src` into `work/build`, to check that it builds. |
 | `./grampus shot <out.png> [width]` | Screenshots the built Dolphin showing sample files, under Xvfb. |
-| `./grampus rpm` | Rebuilds Fedora's `dolphin` package with the patches into `work/rpms`. |
+| `./grampus rpm` | Builds the `grampus` package from Fedora's `dolphin` source package (`build/grampus.spec`) into `work/rpms`. |
 | `./grampus release` | Runs `rpm`, tags the commit, and publishes the packages as a GitHub release and in [repo.zakius.xyz](https://repo.zakius.xyz). |
 
 To change a patch, edit `work/src`, amend or fix up its commit, and run `./grampus export`. A new patch is a new commit.
@@ -32,16 +33,28 @@ grampus is in the dnf repository at [repo.zakius.xyz](https://repo.zakius.xyz):
 
 ```sh
 sudo curl -fsSL -o /etc/yum.repos.d/zakius.repo https://repo.zakius.xyz/zakius.repo
-sudo dnf upgrade --refresh dolphin dolphin-libs
+sudo dnf install grampus
 ```
 
-The packages are `dolphin` and `dolphin-libs` with epoch 1, so dnf takes them over Fedora's, and keeps them when Fedora ships a newer Dolphin. Fedora's `dolphin-plugins` needs `dolphin-libs` at Fedora's exact version, which `dolphin-libs` also provides. The release counts the commits in this repository (`1.fc45.grampus7`), so every published change is an upgrade.
+It uses Dolphin's `libdolphinvcs` from Fedora's `dolphin-libs`, so the version control plugins in `dolphin-plugins` work in it. The release counts the commits in this repository (`26.08.3-7.fc45`), so every published change is an upgrade.
 
-Dolphin stays the default file manager and keeps its Meta+E shortcut, so both open grampus.
+To make it the file manager, with Meta+E (Dolphin's entry also claims Meta+E, so take it from Dolphin first):
+
+```sh
+xdg-mime default io.github.zakius.grampus.desktop inode/directory
+kwriteconfig6 --file kglobalshortcutsrc --group services --group org.kde.dolphin.desktop --key _launch none
+kwriteconfig6 --file kglobalshortcutsrc --group services --group io.github.zakius.grampus.desktop --key _launch Meta+E
+```
+
+Apps that ask the file manager to show a file ("Show in folder") use the D-Bus name `org.freedesktop.FileManager1`. To start grampus for it, put this in `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service`:
+
+```ini
+[D-BUS Service]
+Name=org.freedesktop.FileManager1
+Exec=/usr/bin/grampus --daemon
+```
 
 ## Updating Dolphin
-
-When Fedora ships a newer Dolphin, grampus stays on the old one until it is rebuilt, and `dolphin-plugins` waits with it.
 
 1. Set `UPSTREAM` to Fedora's new Dolphin version.
 2. Move `work/src` away, run `./grampus src`, and fix each patch that fails to apply.
