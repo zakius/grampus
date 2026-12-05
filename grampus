@@ -1,24 +1,24 @@
 #!/bin/bash
-# Usage: ./grampus src | export | build | shot <out.png> [width] [folder] | explorer <out.png> [folder] [select] | rpm | release
+# Usage: ./grampus src | export | build | shot <out.png> [width] [folder] [layout] [type] | explorer <out.png> [folder] [select] | rpm | deb | release
 #   src     make work/src: Dolphin at the pinned tag, one commit per patch
 #   export  write the commits in work/src back to patches/ and patches/series
 #   build   compile work/src in the build container (work/build)
 #   shot    screenshot work/build's grampus showing a sample folder, under Xvfb
 #   explorer screenshot Windows 10 Explorer showing the same folder, in the grampus-win10 VM
 #   rpm     build the grampus package from Fedora's dolphin source (work/rpms)
-#   release rpm, then publish it as a GitHub release and in repo.zakius.xyz
+#   deb     build the grampus .deb for Ubuntu 26.10 and Debian unstable from the same source (work/debs), after rpm
+#   release rpm and deb, then publish them as a GitHub release and in repo.zakius.xyz
 set -euo pipefail
 cd "$(dirname "$0")"
 
 version=$(cat UPSTREAM)
-image=grampus-build:45
 
-image() {
-    podman image exists "$image" || podman build -t "$image" -f build/Containerfile build
-}
-
+# in_container <command> [image] [containerfile]: runs the command in the Fedora build
+# container, or in another image built from build/<containerfile>.
 in_container() {
-    image
+    local image=${2:-grampus-build:45}
+    local containerfile=${3:-Containerfile}
+    podman image exists "$image" || podman build -t "$image" -f "build/$containerfile" build
     podman run --rm --userns=keep-id -v "$PWD:/grampus:Z" -w /grampus \
         -e HOME=/tmp -e CCACHE_DIR=/grampus/work/ccache "$image" bash -euo pipefail -c "$1"
 }
@@ -74,18 +74,28 @@ rpm)
     in_container "build/rpm.sh $version $(git rev-list --count HEAD)"
     ls work/rpms
     ;;
+deb)
+    if [ ! -e "work/rpmbuild/SOURCES/dolphin-$version.tar.xz" ]; then
+        echo "Run ./grampus rpm first: the deb is built from the same dolphin tarball." >&2
+        exit 1
+    fi
+    rm -rf work/debs
+    in_container "build/deb.sh $version $(git rev-list --count HEAD)" grampus-deb:26.10 Containerfile.deb
+    ls work/debs
+    ;;
 release)
     if [ -n "$(git status --porcelain)" ]; then
         echo "Commit your changes first: the build number counts commits." >&2
         exit 1
     fi
     "$0" rpm
+    "$0" deb
     tag=v$(rpm -qp --qf '%{version}-%{release}' work/rpms/grampus-2*.rpm)
     git tag "$tag"
     git push -q origin main "$tag"
     gh release create "$tag" --title "$tag" \
-        --notes "Fedora's dolphin $version with: $(grep -v '^#' patches/series | sed 's/\.patch$//' | paste -sd, | sed 's/,/, /g')" \
-        work/rpms/grampus-2*.rpm
+        --notes "Dolphin $version with: $(grep -v '^#' patches/series | sed 's/\.patch$//' | paste -sd, | sed 's/,/, /g')" \
+        work/rpms/grampus-2*.rpm work/debs/grampus_*.deb
     # repo.zakius.xyz picks up the new release.
     gh api repos/zakius/repo/dispatches -f event_type=release
     ;;

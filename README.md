@@ -1,6 +1,6 @@
 # grampus
 
-grampus is KDE's Dolphin with some of Windows Explorer's habits. It is built from Fedora's `dolphin` source package with a few patches, and installs next to Dolphin as its own app, `io.github.zakius.grampus`: the `grampus` program, its library, and its desktop entry. Its settings are its own too (`~/.config/grampusrc`, `~/.local/share/kxmlgui5/grampus/`, `~/.local/share/grampus/`).
+grampus is KDE's Dolphin with some of Windows Explorer's habits. It is built from Fedora's `dolphin` source package with a few patches, for Fedora and as a .deb for Ubuntu 26.10 and Debian unstable, and installs next to Dolphin as its own app, `io.github.zakius.grampus`: the `grampus` program, its library, and its desktop entry. Its settings are its own too (`~/.config/grampusrc`, `~/.local/share/kxmlgui5/grampus/`, `~/.local/share/grampus/`).
 
 Grampus is the genus of Risso's dolphin. As an old English word, it also means a loud, grumpy person.
 
@@ -27,7 +27,8 @@ Grampus is the genus of Risso's dolphin. As an old English word, it also means a
 | `./grampus shot <out.png> [width] [folder] [layout] [type]` | Screenshots the built grampus showing a sample folder (`sample`, `probe` or `probe2`, see `tools/shot.sh`) in an icon layout (`Windows`, `WindowsXP` or `Dolphin`), under Xvfb. Text to type selects an item by the start of its name. |
 | `./grampus explorer <out.png> [folder] [select]` | Screenshots Windows 10 Explorer showing the same folder at Medium icons, in the `grampus-win10` VM. |
 | `./grampus rpm` | Builds the `grampus` package from Fedora's `dolphin` source package (`build/grampus.spec`) into `work/rpms`. |
-| `./grampus release` | Runs `rpm`, tags the commit, and publishes the packages as a GitHub release and in [repo.zakius.xyz](https://repo.zakius.xyz). |
+| `./grampus deb` | After `rpm`, builds the .deb from the same Dolphin tarball on Ubuntu 26.10 (`build/deb.sh`) into `work/debs`. |
+| `./grampus release` | Runs `rpm` and `deb`, tags the commit, and publishes the packages as a GitHub release and in [repo.zakius.xyz](https://repo.zakius.xyz). |
 
 To change a patch, edit `work/src`, amend or fix up its commit, and run `./grampus export`. A new patch is a new commit.
 
@@ -54,6 +55,17 @@ sudo dnf install grampus
 ```
 
 It uses Dolphin's `libdolphinvcs` from Fedora's `dolphin-libs`, so the version control plugins in `dolphin-plugins` work in it. The release counts the commits in this repository (`26.08.3-7.fc45`), so every published change is an upgrade.
+
+On Ubuntu 26.10 or Debian unstable, whose Dolphin is from the same 26.08 series:
+
+```sh
+sudo curl -fsSLo /usr/share/keyrings/zakius.gpg https://repo.zakius.xyz/zakius.gpg
+echo "deb [signed-by=/usr/share/keyrings/zakius.gpg] https://repo.zakius.xyz/deb ./" \
+  | sudo tee /etc/apt/sources.list.d/zakius.list
+sudo apt update && sudo apt install grampus
+```
+
+The .deb needs the exact Qt version it was built with (Dolphin uses Qt's private API), so it installs only until the distribution moves to a newer Qt, and the next release is built against that.
 
 To make it the file manager, with Meta+E (Dolphin's entry also claims Meta+E, so take it from Dolphin first):
 

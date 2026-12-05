@@ -1,0 +1,8 @@
+# Builds the .deb (build/deb.sh) for Ubuntu 26.10, whose Dolphin is from the same 26.08
+# series as grampus. The package also installs on Debian unstable, which has newer libraries.
+FROM docker.io/library/ubuntu:26.10
+RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources \
+    && apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get -y build-dep dolphin \
+    && DEBIAN_FRONTEND=noninteractive apt-get -y install --no-install-recommends build-essential ninja-build patch xz-utils libdolphinvcs6 \
+    && rm -rf /var/lib/apt/lists/*

@@ -1,6 +1,6 @@
 # Working on grampus
 
-Read `README.md` for what grampus changes and for the commands. Patches in `patches/` apply in the order of `patches/series`, after Fedora's own patches, with `%autosetup -p1`. `build/grampus.spec` packages only grampus's own files; the rest of the build stays Dolphin's.
+Read `README.md` for what grampus changes and for the commands. Patches in `patches/` apply in the order of `patches/series`, after Fedora's own patches, with `%autosetup -p1`. `build/grampus.spec` and `build/deb.sh` package only grampus's own files; the rest of the build stays Dolphin's.
 
 Edit in `work/src`, keep one change per commit, and run `./grampus export`. Never edit a `.patch` file by hand. `./grampus build` checks the build; behavior needs the running app, for example under Xvfb in the build container. Say which checks did not run.
 
