@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 11:51:21 +0100
+Subject: [PATCH] Put service menu actions right after Open With
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/dolphincontextmenu.cpp | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/src/dolphincontextmenu.cpp b/src/dolphincontextmenu.cpp
+index b9b6edd..76905e1 100644
+--- a/src/dolphincontextmenu.cpp
++++ b/src/dolphincontextmenu.cpp
+@@ -309,8 +309,9 @@ void DolphinContextMenu::addItemContextMenu()
+         addOpenWithActions();
+     }
+ 
+-    insertDefaultItemActions(selectedItemsProps);
+-
++    // Service menus such as Ark's archive actions come right after "Open With", next to the
++    // cursor, and "Copy To" and "Move To" follow them, as "Send to" does on Windows 10.
++    // Cut, Copy, Rename and Delete come after.
+     addAdditionalActions(selectedItemsProps);
+ 
+     // insert 'Copy To' and 'Move To' sub menus
+@@ -331,6 +332,9 @@ void DolphinContextMenu::addItemContextMenu()
+         }
+     }
+ 
++    addSeparator();
++    insertDefaultItemActions(selectedItemsProps);
++
+     // insert 'Properties...' entry
+     addSeparator();
+     QAction *propertiesAction = m_mainWindow->actionCollection()->action(QStringLiteral("properties"));

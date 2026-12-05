@@ -1,0 +1,8 @@
+FROM registry.fedoraproject.org/fedora:45
+RUN dnf -y install rpm-build dnf-plugins-core git ccache \
+        xorg-x11-server-Xvfb xdotool ImageMagick xwd openbox \
+    && dnf -y builddep dolphin \
+    && dnf clean all
+# To look at a build under Xvfb with the usual font, icons and style.
+RUN dnf -y install google-noto-sans-fonts breeze-icon-theme plasma-breeze-qt6 dbus-daemon \
+    && dnf clean all

@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 11:51:06 +0100
+Subject: [PATCH] Right-button drag asks what to do on drop
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kitemviews/kitemlistcontroller.cpp | 10 +++++++---
+ src/kitemviews/kitemlistcontroller.h   |  2 +-
+ src/views/draganddrophelper.cpp        |  8 +++++++-
+ 3 files changed, 15 insertions(+), 5 deletions(-)
+
+diff --git a/src/kitemviews/kitemlistcontroller.cpp b/src/kitemviews/kitemlistcontroller.cpp
+index b1927fc..e7b48f2 100644
+--- a/src/kitemviews/kitemlistcontroller.cpp
++++ b/src/kitemviews/kitemlistcontroller.cpp
+@@ -632,7 +632,7 @@ bool KItemListController::mouseMoveEvent(QGraphicsSceneMouseEvent *event, const
+ 
+     if (m_pressedIndex.has_value() && !m_view->rubberBand()->isActive()) {
+         // Check whether a dragging should be started
+-        if (event->buttons() & Qt::LeftButton) {
++        if (event->buttons() & (Qt::LeftButton | Qt::RightButton)) {
+             const auto distance = (event->screenPos() - m_pressedMouseGlobalPos).manhattanLength();
+             if (distance >= QApplication::startDragDistance()) {
+                 if (!m_selectionManager->isSelected(m_pressedIndex.value())) {
+@@ -645,7 +645,7 @@ bool KItemListController::mouseMoveEvent(QGraphicsSceneMouseEvent *event, const
+                     // -> the selection should not be cleared when the mouse button is released.
+                     m_clearSelectionIfItemsAreNotDragged = false;
+                 }
+-                startDragging();
++                startDragging(event->buttons() & Qt::RightButton);
+                 m_mousePress = false;
+             }
+         }
+@@ -1420,7 +1420,7 @@ void KItemListController::slotRubberBandChanged()
+     }
+ }
+ 
+-void KItemListController::startDragging()
++void KItemListController::startDragging(bool rightButton)
+ {
+     if (!m_view || !m_model) {
+         return;
+@@ -1436,6 +1436,10 @@ void KItemListController::startDragging()
+         return;
+     }
+     KUrlMimeData::exportUrlsToPortal(data);
++    if (rightButton) {
++        // DragAndDropHelper::dropUrls() asks what to do when it finds this format.
++        data->setData(QStringLiteral("application/x-grampus-right-drag"), QByteArray());
++    }
+ 
+     // The created drag object will be owned and deleted
+     // by QApplication::activeWindow().
+diff --git a/src/kitemviews/kitemlistcontroller.h b/src/kitemviews/kitemlistcontroller.h
+index 38a4b60..7f1d6ae 100644
+--- a/src/kitemviews/kitemlistcontroller.h
++++ b/src/kitemviews/kitemlistcontroller.h
+@@ -254,7 +254,7 @@ private:
+     /**
+      * Creates a QDrag object and initiates a drag-operation.
+      */
+-    void startDragging();
++    void startDragging(bool rightButton);
+ 
+     /**
+      * @return Widget that is currently in the hovered state. 0 is returned
+diff --git a/src/views/draganddrophelper.cpp b/src/views/draganddrophelper.cpp
+index 125e4e7..b3817ca 100644
+--- a/src/views/draganddrophelper.cpp
++++ b/src/views/draganddrophelper.cpp
+@@ -52,8 +52,14 @@ KIO::DropJob *DragAndDropHelper::dropUrls(const QUrl &destUrl, QDropEvent *event
+             return nullptr;
+         }
+ 
++        // A right-button drag always asks whether to move, copy or link, as on Windows.
++        // KIO shows its menu when Meta is the only modifier, whatever DndBehavior says.
++        QDropEvent askingEvent(event->position(), event->possibleActions(), mimeData, event->buttons(), Qt::MetaModifier);
++        askingEvent.setDropAction(event->dropAction());
++        const bool rightDrag = mimeData->hasFormat(QStringLiteral("application/x-grampus-right-drag"));
++
+         // Drop into a directory or a desktop-file
+-        KIO::DropJob *job = KIO::drop(event, destUrl, dropjobFlags);
++        KIO::DropJob *job = KIO::drop(rightDrag ? &askingEvent : event, destUrl, dropjobFlags);
+         KJobWidgets::setWindow(job, window);
+         return job;
+     }

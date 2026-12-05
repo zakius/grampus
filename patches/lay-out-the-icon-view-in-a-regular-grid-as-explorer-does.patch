@@ -1,0 +1,149 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 11:59:36 +0100
+Subject: [PATCH] Lay out the icon view in a regular grid, as Explorer does
+
+Cells are a little wider than the icon or 12 characters, whichever is more, and keep fixed gaps when the view is resized. Every row has room for the maximum number of name lines. Names wrap only where Unicode allows a line break, at most two lines by default, and are elided at the end before the extension.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kitemviews/kstandarditemlistwidget.cpp    | 11 +++++++---
+ .../private/kitemlistviewlayouter.cpp         | 11 ++--------
+ .../dolphin_contentdisplaysettings.kcfg       |  2 +-
+ src/settings/dolphin_iconsmodesettings.kcfg   |  4 ++--
+ src/views/dolphinitemlistview.cpp             | 22 +++++++------------
+ 5 files changed, 21 insertions(+), 29 deletions(-)
+
+diff --git a/src/kitemviews/kstandarditemlistwidget.cpp b/src/kitemviews/kstandarditemlistwidget.cpp
+index ddd3fe0..54e4266 100644
+--- a/src/kitemviews/kstandarditemlistwidget.cpp
++++ b/src/kitemviews/kstandarditemlistwidget.cpp
+@@ -17,7 +17,6 @@
+ #include <KIconLoader>
+ #include <KIconUtils>
+ #include <KRatingPainter>
+-#include <KStringHandler>
+ #include <klocalizedstring.h>
+ 
+ #include <QApplication>
+@@ -157,7 +156,7 @@ void KStandardItemListWidgetInformant::calculateIconsLayoutItemSizeHints(QVector
+         // If the current item is a link, we use the customized link font instead of the normal font.
+         const QFont &font = itemIsLink(index, view) ? linkFont : normalFont;
+ 
+-        const QString &text = KStringHandler::preProcessWrap(itemText(index, view));
++        const QString &text = itemText(index, view);
+ 
+         // Calculate the number of lines required for wrapping the name
+         qreal textHeight = 0;
+@@ -180,6 +179,12 @@ void KStandardItemListWidgetInformant::calculateIconsLayoutItemSizeHints(QVector
+         }
+         layout.endLayout();
+ 
++        // Every cell has room for the maximum number of lines, as in Windows Explorer,
++        // so all rows are equally tall.
++        if (option.maxTextLines > 0) {
++            textHeight = option.maxTextLines * option.fontMetrics.lineSpacing();
++        }
++
+         // Add one line for each additional information
+         textHeight += additionalRolesSpacing;
+ 
+@@ -1339,7 +1344,7 @@ void KStandardItemListWidget::updateIconsLayoutTextCache()
+     // Initialize properties for the "text" role. It will be used as anchor
+     // for initializing the position of the other roles.
+     TextInfo *nameTextInfo = m_textInfo.value("text");
+-    const QString nameText = KStringHandler::preProcessWrap(escapeString(values["text"].toString()));
++    const QString nameText = escapeString(values["text"].toString());
+     nameTextInfo->staticText.setText(nameText);
+ 
+     // Calculate the number of lines required for the name and the required width
+diff --git a/src/kitemviews/private/kitemlistviewlayouter.cpp b/src/kitemviews/private/kitemlistviewlayouter.cpp
+index fdf5981..f96a921 100644
+--- a/src/kitemviews/private/kitemlistviewlayouter.cpp
++++ b/src/kitemviews/private/kitemlistviewlayouter.cpp
+@@ -400,16 +400,9 @@ void KItemListViewLayouter::doLayout()
+     m_columnCount = qMax(1, int(widthForColumns / m_columnWidth));
+     m_xPosInc = itemMargin.width();
+ 
++    // Columns keep their width and gaps, and unused width stays at the end, as in
++    // Windows Explorer.
+     const int itemCount = m_model->count();
+-    if (itemCount > m_columnCount && m_columnWidth >= 32) {
+-        // Apply the unused width equally to each column
+-        const qreal unusedWidth = widthForColumns - m_columnCount * m_columnWidth;
+-        if (unusedWidth > 0) {
+-            const qreal columnInc = unusedWidth / (m_columnCount + 1);
+-            m_columnWidth += columnInc;
+-            m_xPosInc += columnInc;
+-        }
+-    }
+ 
+     m_itemInfos.resize(itemCount);
+ 
+diff --git a/src/settings/dolphin_contentdisplaysettings.kcfg b/src/settings/dolphin_contentdisplaysettings.kcfg
+index 6e8f8e9..e704d3d 100644
+--- a/src/settings/dolphin_contentdisplaysettings.kcfg
++++ b/src/settings/dolphin_contentdisplaysettings.kcfg
+@@ -44,7 +44,7 @@
+                 <choice name="Right"/>
+                 <choice name="Middle"/>
+             </choices>
+-            <default>Middle</default>
++            <default>Right</default>
+         </entry>
+     </group>
+ </kcfg>
+diff --git a/src/settings/dolphin_iconsmodesettings.kcfg b/src/settings/dolphin_iconsmodesettings.kcfg
+index 7948af7..19cba5a 100644
+--- a/src/settings/dolphin_iconsmodesettings.kcfg
++++ b/src/settings/dolphin_iconsmodesettings.kcfg
+@@ -25,11 +25,11 @@
+         </entry>
+         <entry name="TextWidthIndex" type="Int">
+             <label>Text width index</label>
+-            <default>1</default>
++            <default>0</default>
+         </entry>
+         <entry name="MaximumTextLines" type="Int">
+             <label>Maximum textlines (0 means unlimited)</label>
+-            <default>3</default>
++            <default>2</default>
+         </entry>
+     </group>
+ </kcfg>
+diff --git a/src/views/dolphinitemlistview.cpp b/src/views/dolphinitemlistview.cpp
+index 937733b..5ae56c6 100644
+--- a/src/views/dolphinitemlistview.cpp
++++ b/src/views/dolphinitemlistview.cpp
+@@ -208,23 +208,17 @@ void DolphinItemListView::updateGridSize()
+ 
+     switch (itemLayout()) {
+     case KFileItemListView::IconsLayout: {
+-        // an exponential factor based on zoom, 0 -> 1, 4 -> 1.36 8 -> ~1.85, 16 -> 3.4
+-        auto zoomFactor = qExp(m_zoomLevel / 13.0);
+-        // 9 is the average char width for 10pt Noto Sans, making fontFactor =1
+-        // by each pixel the font gets larger the factor increases by 1/9
+-        auto fontFactor = option.fontMetrics.averageCharWidth() / 9.0;
+-        // 48 is chosen as the magic number here to give more room for the text to be readable
+-        itemWidth = 48 + IconsModeSettings::textWidthIndex() * 64 * fontFactor * zoomFactor;
+-
+-        if (itemWidth < iconSize + padding * 2 * zoomFactor) {
+-            itemWidth = iconSize + padding * 2 * zoomFactor;
+-        }
++        // Cells as in Windows Explorer: a little wider than the icon, and at least
++        // 12 characters wide for small icons. Each step of the label width setting
++        // adds 4 characters.
++        const int charWidth = option.fontMetrics.averageCharWidth();
++        const int textWidth = qMax(iconSize + charWidth, 12 * charWidth) + IconsModeSettings::textWidthIndex() * 4 * charWidth;
++        itemWidth = textWidth + padding * 2;
+ 
+         itemHeight = padding * 3 + iconSize + option.fontMetrics.lineSpacing();
+ 
+-        const auto margin = style()->pixelMetric(QStyle::PM_SizeGripSize);
+-        horizontalMargin = margin;
+-        verticalMargin = margin;
++        horizontalMargin = padding * 2;
++        verticalMargin = padding * 2;
+         maxTextLines = IconsModeSettings::maximumTextLines();
+         break;
+     }

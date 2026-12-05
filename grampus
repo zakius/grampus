@@ -1,0 +1,84 @@
+#!/bin/bash
+# Usage: ./grampus src | export | build | shot <out.png> [width] | rpm
+#   src     make work/src: Dolphin at the pinned tag, one commit per patch
+#   export  write the commits in work/src back to patches/ and patches/series
+#   build   compile work/src in the build container (work/build)
+#   shot    screenshot work/build's Dolphin showing sample files, under Xvfb
+#   rpm     rebuild Fedora's dolphin package with the patches (work/rpms)
+set -euo pipefail
+cd "$(dirname "$0")"
+
+version=$(cat UPSTREAM)
+image=grampus-build:45
+
+image() {
+    podman image exists "$image" || podman build -t "$image" -f build/Containerfile build
+}
+
+in_container() {
+    image
+    podman run --rm --userns=keep-id -v "$PWD:/grampus:Z" -w /grampus \
+        -e HOME=/tmp -e CCACHE_DIR=/grampus/work/ccache "$image" bash -euo pipefail -c "$1"
+}
+
+case "${1:-}" in
+src)
+    if [ -e work/src ]; then
+        echo "work/src exists. Export its commits, then remove it." >&2
+        exit 1
+    fi
+    mkdir -p work
+    git clone -q --depth 1 --branch "v$version" https://invent.kde.org/system/dolphin.git work/src
+    grep -v '^#' patches/series | while read -r patch; do
+        git -C work/src am -q "$PWD/patches/$patch"
+    done
+    ;;
+export)
+    rm -f patches/*.patch
+    : > patches/series
+    for commit in $(git -C work/src rev-list --reverse "v$version..HEAD"); do
+        subject=$(git -C work/src log -1 --format=%s "$commit")
+        name=$(echo "$subject" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]\+/-/g; s/^-//; s/-$//').patch
+        git -C work/src format-patch -1 --stdout --zero-commit --no-signature "$commit" > "patches/$name"
+        echo "$name" >> patches/series
+    done
+    cat patches/series
+    ;;
+build)
+    in_container '
+        cmake -S work/src -B work/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=OFF -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+        cmake --build work/build'
+    ;;
+shot)
+    in_container "tools/shot.sh '$2' '${3:-1000}'"
+    ;;
+rpm)
+    # Fedora's own package with our patches after Fedora's, and ".grampus" on the
+    # release so dnf prefers it over the same Fedora build.
+    rm -rf work/rpmbuild work/rpms
+    mkdir -p work/rpmbuild/SOURCES work/rpms
+    in_container "
+        top=/grampus/work/rpmbuild
+        cd \$top
+        dnf download -q --source dolphin-$version
+        rpm2cpio dolphin-$version-*.src.rpm | (cd SOURCES && cpio -idm --quiet)
+        patches=
+        while read -r patch; do
+            case \$patch in '#'*|'') continue ;; esac
+            cp /grampus/patches/\$patch SOURCES/grampus-\$patch
+            patches=\"\$patches\nPatch: grampus-\$patch\"
+        done < /grampus/patches/series
+        awk -v patches=\"\$patches\" '
+            /^Release:/ { \$0 = \$0 \".grampus\" }
+            /^(%description|%package)/ && !done { print substr(patches, 2) \"\n\"; done = 1 }
+            { print }' SOURCES/dolphin.spec > dolphin.spec
+        rpmbuild -bb --define \"_topdir \$top\" --nocheck dolphin.spec
+        cp RPMS/*/*.rpm /grampus/work/rpms/"
+    ls work/rpms
+    ;;
+*)
+    sed -n '2,7s/^# \?//p' "$0"
+    exit 1
+    ;;
+esac
