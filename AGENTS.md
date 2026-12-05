@@ -4,6 +4,6 @@ Read `README.md` for what grampus changes and for the commands. Patches in `patc
 
 Edit in `work/src`, keep one change per commit, and run `./grampus export`. Never edit a `.patch` file by hand. `./grampus build` checks the build; behavior needs the running app, for example under Xvfb in the build container. Say which checks did not run.
 
-Match Windows 10 Explorer when the user asks for Explorer behavior. Change a setting's default rather than adding a setting. Keep each patch small: upstream changes the view code (`src/kitemviews/`) often, and every line there is a rebase conflict later.
+Match Windows 10 Explorer when the user asks for Explorer behavior; the icon view also has a Windows XP layout. Change a setting's default rather than adding a setting. Keep each patch small: upstream changes the view code (`src/kitemviews/`) often, and every line there is a rebase conflict later.
 
 Builds and scratch files belong under ignored `work/`.

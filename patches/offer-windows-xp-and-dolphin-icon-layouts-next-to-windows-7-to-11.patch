@@ -1,0 +1,378 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 13:50:57 +0100
+Subject: [PATCH] Offer Windows XP and Dolphin icon layouts next to Windows 7
+ to 11
+
+The icon view settings get a Layout choice:
+
+- Windows XP: cells about 13 characters wide, names of up to 2 lines broken only at spaces, a word too long for its line cut with an ellipsis, and every row the same height.
+- Windows 7 to 11: the layout grampus had so far, and the default.
+- Dolphin: Dolphin's own cell widths and gaps, unused width spread over the gaps, and its line breaking after punctuation.
+
+Choosing a layout also sets the label width and number of lines it comes with.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kitemviews/kstandarditemlistwidget.cpp    | 64 +++++++++++++++----
+ .../private/kitemlistviewlayouter.cpp         | 12 +++-
+ src/settings/dolphin_iconsmodesettings.kcfg   |  9 +++
+ src/settings/viewmodes/viewsettingstab.cpp    | 32 ++++++++++
+ src/settings/viewmodes/viewsettingstab.h      |  2 +
+ src/views/dolphinitemlistview.cpp             | 49 +++++++++++---
+ 6 files changed, 148 insertions(+), 20 deletions(-)
+
+diff --git a/src/kitemviews/kstandarditemlistwidget.cpp b/src/kitemviews/kstandarditemlistwidget.cpp
+index 484e0f5..365ad4d 100644
+--- a/src/kitemviews/kstandarditemlistwidget.cpp
++++ b/src/kitemviews/kstandarditemlistwidget.cpp
+@@ -7,6 +7,7 @@
+ #include "kstandarditemlistwidget.h"
+ 
+ #include "dolphin_contentdisplaysettings.h"
++#include "dolphin_iconsmodesettings.h"
+ #include "kfileitemlistview.h"
+ #include "private/kfileitemclipboard.h"
+ #include "private/kitemlistroleeditor.h"
+@@ -17,6 +18,7 @@
+ #include <KIconLoader>
+ #include <KIconUtils>
+ #include <KRatingPainter>
++#include <KStringHandler>
+ #include <klocalizedstring.h>
+ 
+ #include <QApplication>
+@@ -28,11 +30,19 @@
+ #include <QTextBoundaryFinder>
+ #include <QVariantAnimation>
+ 
+-// Windows Explorer breaks a name at spaces, and anywhere inside a word too long for the
+-// line, but not after hyphens. A word joiner after each hyphen keeps the line breaker
+-// from breaking there.
+-static QString withExplorerBreaks(const QString &text)
++static bool isWindowsXPStyle()
+ {
++    return IconsModeSettings::layoutStyle() == IconsModeSettings::LayoutStyle::WindowsXP;
++}
++
++// Windows Explorer breaks a name at spaces and, since Windows 7, anywhere inside a word too
++// long for the line. It never breaks after hyphens: a word joiner after each hyphen keeps the
++// line breaker from breaking there. Dolphin also breaks after other punctuation.
++static QString withLineBreaks(const QString &text)
++{
++    if (IconsModeSettings::layoutStyle() == IconsModeSettings::LayoutStyle::Dolphin) {
++        return KStringHandler::preProcessWrap(text);
++    }
+     QString result = text;
+     result.replace(QLatin1Char('-'), QStringLiteral("-\u2060"));
+     return result;
+@@ -156,7 +166,7 @@ void KStandardItemListWidgetInformant::calculateIconsLayoutItemSizeHints(QVector
+     const QFont linkFont = customizedFontForLinks(normalFont);
+ 
+     QTextOption textOption(Qt::AlignHCenter);
+-    textOption.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
++    textOption.setWrapMode(isWindowsXPStyle() ? QTextOption::WordWrap : QTextOption::WrapAtWordBoundaryOrAnywhere);
+ 
+     for (int index = 0; index < logicalHeightHints.count(); ++index) {
+         if (logicalHeightHints.at(index).first > 0.0) {
+@@ -166,7 +176,7 @@ void KStandardItemListWidgetInformant::calculateIconsLayoutItemSizeHints(QVector
+         // If the current item is a link, we use the customized link font instead of the normal font.
+         const QFont &font = itemIsLink(index, view) ? linkFont : normalFont;
+ 
+-        const QString text = withExplorerBreaks(itemText(index, view));
++        const QString text = withLineBreaks(itemText(index, view));
+ 
+         // Calculate the number of lines required for wrapping the name
+         qreal textHeight = 0;
+@@ -178,17 +188,23 @@ void KStandardItemListWidgetInformant::calculateIconsLayoutItemSizeHints(QVector
+         bool isElided = false;
+         while ((line = layout.createLine()).isValid()) {
+             line.setLineWidth(maxWidth);
+-            line.naturalTextWidth();
++            // Only a word too long for the line in the Windows XP style is wider.
++            isElided = isElided || line.naturalTextWidth() > maxWidth;
+             textHeight += line.height();
+ 
+             ++lineCount;
+             if (lineCount == option.maxTextLines) {
+-                isElided = layout.createLine().isValid();
++                isElided = isElided || layout.createLine().isValid();
+                 break;
+             }
+         }
+         layout.endLayout();
+ 
++        if (isWindowsXPStyle() && option.maxTextLines > 0) {
++            // Windows XP makes every row as tall as the longest names.
++            textHeight = option.maxTextLines * QFontMetricsF(font).height();
++        }
++
+         // Add one line for each additional information
+         textHeight += additionalRolesSpacing;
+ 
+@@ -1225,7 +1241,8 @@ void KStandardItemListWidget::updateTextsCache()
+     QTextOption textOption;
+     switch (m_layout) {
+     case IconsLayout:
+-        textOption.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
++        // updateIconsLayoutTextCache() breaks the lines itself in the Windows XP style.
++        textOption.setWrapMode(isWindowsXPStyle() ? QTextOption::NoWrap : QTextOption::WrapAtWordBoundaryOrAnywhere);
+         textOption.setAlignment(Qt::AlignHCenter);
+         break;
+     case CompactLayout:
+@@ -1338,7 +1355,7 @@ void KStandardItemListWidget::updateIconsLayoutTextCache()
+     // Initialize properties for the "text" role. It will be used as anchor
+     // for initializing the position of the other roles.
+     TextInfo *nameTextInfo = m_textInfo.value("text");
+-    const QString nameText = withExplorerBreaks(escapeString(values["text"].toString()));
++    const QString nameText = withLineBreaks(escapeString(values["text"].toString()));
+     nameTextInfo->staticText.setText(nameText);
+ 
+     // Calculate the number of lines required for the name and the required width
+@@ -1348,9 +1365,34 @@ void KStandardItemListWidget::updateIconsLayoutTextCache()
+ 
+     QTextLayout layout(nameTextInfo->staticText.text(), m_customizedFont);
+     layout.setTextOption(nameTextInfo->staticText.textOption());
++    if (isWindowsXPStyle()) {
++        // Windows XP breaks lines only at spaces. It ends a word too long for its line with
++        // "…", and the last line too when more of the name is left.
++        QTextOption wordWrap = nameTextInfo->staticText.textOption();
++        wordWrap.setWrapMode(QTextOption::WordWrap);
++        layout.setTextOption(wordWrap);
++        layout.beginLayout();
++        QStringList lines;
++        while ((line = layout.createLine()).isValid()) {
++            line.setLineWidth(maxWidth);
++            const bool isLastLine = lines.count() + 1 == option.maxTextLines;
++            QString lineText = isLastLine ? nameText.mid(line.textStart()) : nameText.mid(line.textStart(), line.textLength());
++            lineText = lineText.trimmed();
++            lineText = m_customizedFontMetrics.elidedText(lineText, Qt::ElideRight, maxWidth);
++            lines.append(lineText);
++            nameWidth = qMax(nameWidth, qreal(m_customizedFontMetrics.horizontalAdvance(lineText)));
++            nameHeight += line.height();
++            if (isLastLine) {
++                break;
++            }
++        }
++        layout.endLayout();
++        nameTextInfo->staticText.setText(lines.join(QChar::LineSeparator));
++    }
++
+     layout.beginLayout();
+     int nameLineIndex = 0;
+-    while ((line = layout.createLine()).isValid()) {
++    while (!isWindowsXPStyle() && (line = layout.createLine()).isValid()) {
+         line.setLineWidth(maxWidth);
+         nameWidth = qMax(nameWidth, line.naturalTextWidth());
+         nameHeight += line.height();
+diff --git a/src/kitemviews/private/kitemlistviewlayouter.cpp b/src/kitemviews/private/kitemlistviewlayouter.cpp
+index f96a921..fb42608 100644
+--- a/src/kitemviews/private/kitemlistviewlayouter.cpp
++++ b/src/kitemviews/private/kitemlistviewlayouter.cpp
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include "kitemlistviewlayouter.h"
++#include "dolphin_iconsmodesettings.h"
+ #include "dolphindebug.h"
+ #include "kitemlistsizehintresolver.h"
+ #include "kitemviews/kitemmodelbase.h"
+@@ -401,8 +402,17 @@ void KItemListViewLayouter::doLayout()
+     m_xPosInc = itemMargin.width();
+ 
+     // Columns keep their width and gaps, and unused width stays at the end, as in
+-    // Windows Explorer.
++    // Windows Explorer. Dolphin spreads the unused width over the gaps.
+     const int itemCount = m_model->count();
++    const bool spreadUnusedWidth = IconsModeSettings::layoutStyle() == IconsModeSettings::LayoutStyle::Dolphin;
++    if (spreadUnusedWidth && itemCount > m_columnCount && m_columnWidth >= 32) {
++        const qreal unusedWidth = widthForColumns - m_columnCount * m_columnWidth;
++        if (unusedWidth > 0) {
++            const qreal columnInc = unusedWidth / (m_columnCount + 1);
++            m_columnWidth += columnInc;
++            m_xPosInc += columnInc;
++        }
++    }
+ 
+     m_itemInfos.resize(itemCount);
+ 
+diff --git a/src/settings/dolphin_iconsmodesettings.kcfg b/src/settings/dolphin_iconsmodesettings.kcfg
+index b257904..948d99b 100644
+--- a/src/settings/dolphin_iconsmodesettings.kcfg
++++ b/src/settings/dolphin_iconsmodesettings.kcfg
+@@ -31,5 +31,14 @@
+             <label>Maximum textlines (0 means unlimited)</label>
+             <default>4</default>
+         </entry>
++        <entry name="LayoutStyle" type="Enum">
++            <label>Lay out the grid and wrap names as Windows XP, Windows 7 to 11, or Dolphin does</label>
++            <choices name="LayoutStyle">
++                <choice name="WindowsXP"/>
++                <choice name="Windows"/>
++                <choice name="Dolphin"/>
++            </choices>
++            <default>Windows</default>
++        </entry>
+     </group>
+ </kcfg>
+diff --git a/src/settings/viewmodes/viewsettingstab.cpp b/src/settings/viewmodes/viewsettingstab.cpp
+index 3593f23..6a9b222 100644
+--- a/src/settings/viewmodes/viewsettingstab.cpp
++++ b/src/settings/viewmodes/viewsettingstab.cpp
+@@ -34,6 +34,7 @@ ViewSettingsTab::ViewSettingsTab(Mode mode, QWidget *parent)
+     , m_defaultSizeSlider(nullptr)
+     , m_previewSizeSlider(nullptr)
+     , m_fontRequester(nullptr)
++    , m_layoutStyleBox(nullptr)
+     , m_widthBox(nullptr)
+     , m_maxLinesBox(nullptr)
+     , m_expandableFolders(nullptr)
+@@ -78,6 +79,13 @@ ViewSettingsTab::ViewSettingsTab(Mode mode, QWidget *parent)
+ 
+     switch (m_mode) {
+     case IconsMode: {
++        // In the order of IconsModeSettings::LayoutStyle
++        m_layoutStyleBox = new QComboBox();
++        m_layoutStyleBox->addItem(i18nc("@item:inlistbox Icon layout", "Windows XP"));
++        m_layoutStyleBox->addItem(i18nc("@item:inlistbox Icon layout", "Windows 7 to 11"));
++        m_layoutStyleBox->addItem(i18nc("@item:inlistbox Icon layout", "Dolphin"));
++        topLayout->addRow(i18nc("@label:listbox", "Layout:"), m_layoutStyleBox);
++
+         m_widthBox = new QComboBox();
+         m_widthBox->addItem(i18nc("@item:inlistbox Label width", "Small"));
+         m_widthBox->addItem(i18nc("@item:inlistbox Label width", "Medium"));
+@@ -133,6 +141,8 @@ ViewSettingsTab::ViewSettingsTab(Mode mode, QWidget *parent)
+ 
+     switch (m_mode) {
+     case IconsMode:
++        connect(m_layoutStyleBox, &QComboBox::currentIndexChanged, this, &ViewSettingsTab::changed);
++        connect(m_layoutStyleBox, &QComboBox::activated, this, &ViewSettingsTab::slotLayoutStyleChosen);
+         connect(m_widthBox, &QComboBox::currentIndexChanged, this, &ViewSettingsTab::changed);
+         connect(m_maxLinesBox, &QComboBox::currentIndexChanged, this, &ViewSettingsTab::changed);
+         break;
+@@ -171,6 +181,7 @@ void ViewSettingsTab::applySettings()
+ {
+     switch (m_mode) {
+     case IconsMode:
++        IconsModeSettings::setLayoutStyle(static_cast<IconsModeSettings::LayoutStyle>(m_layoutStyleBox->currentIndex()));
+         IconsModeSettings::setTextWidthIndex(m_widthBox->currentIndex());
+         IconsModeSettings::setMaximumTextLines(m_maxLinesBox->currentIndex());
+         IconsModeSettings::self()->save();
+@@ -221,6 +232,26 @@ void ViewSettingsTab::applySettings()
+     settings.save();
+ }
+ 
++void ViewSettingsTab::slotLayoutStyleChosen(int index)
++{
++    // Each layout comes with its own label width and number of lines, which the
++    // user can change afterwards.
++    switch (static_cast<IconsModeSettings::LayoutStyle>(index)) {
++    case IconsModeSettings::LayoutStyle::WindowsXP:
++        m_widthBox->setCurrentIndex(0);
++        m_maxLinesBox->setCurrentIndex(2);
++        break;
++    case IconsModeSettings::LayoutStyle::Windows:
++        m_widthBox->setCurrentIndex(0);
++        m_maxLinesBox->setCurrentIndex(4);
++        break;
++    case IconsModeSettings::LayoutStyle::Dolphin:
++        m_widthBox->setCurrentIndex(1);
++        m_maxLinesBox->setCurrentIndex(3);
++        break;
++    }
++}
++
+ void ViewSettingsTab::restoreDefaults()
+ {
+     ViewModeSettings settings(m_mode);
+@@ -233,6 +264,7 @@ void ViewSettingsTab::loadSettings()
+ {
+     switch (m_mode) {
+     case IconsMode:
++        m_layoutStyleBox->setCurrentIndex(static_cast<int>(IconsModeSettings::layoutStyle()));
+         m_widthBox->setCurrentIndex(IconsModeSettings::textWidthIndex());
+         m_maxLinesBox->setCurrentIndex(IconsModeSettings::maximumTextLines());
+         break;
+diff --git a/src/settings/viewmodes/viewsettingstab.h b/src/settings/viewmodes/viewsettingstab.h
+index 6ea7a3b..6c1931b 100644
+--- a/src/settings/viewmodes/viewsettingstab.h
++++ b/src/settings/viewmodes/viewsettingstab.h
+@@ -37,6 +37,7 @@ private Q_SLOTS:
+ 
+     void slotDefaultSliderMoved(int value);
+     void slotPreviewSliderMoved(int value);
++    void slotLayoutStyleChosen(int index);
+     void checkFontStyle();
+ 
+ private:
+@@ -49,6 +50,7 @@ private:
+     QSlider *m_previewSizeSlider;
+ 
+     DolphinFontRequester *m_fontRequester;
++    QComboBox *m_layoutStyleBox;
+     QComboBox *m_widthBox;
+     QComboBox *m_maxLinesBox;
+     QRadioButton *m_entireRow;
+diff --git a/src/views/dolphinitemlistview.cpp b/src/views/dolphinitemlistview.cpp
+index 8745e4a..c3f5608 100644
+--- a/src/views/dolphinitemlistview.cpp
++++ b/src/views/dolphinitemlistview.cpp
+@@ -208,17 +208,50 @@ void DolphinItemListView::updateGridSize()
+ 
+     switch (itemLayout()) {
+     case KFileItemListView::IconsLayout: {
+-        // Cells as in Windows Explorer: a little wider than the icon, and at least
+-        // 10 characters wide for small icons. Each step of the label width setting
+-        // adds 4 characters.
++        // Each step of the label width setting adds 4 characters in the Windows styles.
+         const int charWidth = option.fontMetrics.averageCharWidth();
+-        const int textWidth = qMax(iconSize + charWidth, 10 * charWidth) + IconsModeSettings::textWidthIndex() * 4 * charWidth;
+-        itemWidth = textWidth + padding * 2;
++        const int extraTextWidth = IconsModeSettings::textWidthIndex() * 4 * charWidth;
++
++        switch (IconsModeSettings::layoutStyle()) {
++        case IconsModeSettings::LayoutStyle::WindowsXP: {
++            // Windows XP: 75 pixel cells for 8 point Tahoma, so about 13 characters of text,
++            // with narrow gaps between columns and wider gaps between rows.
++            const int textWidth = qMax(iconSize + charWidth, 13 * charWidth) + extraTextWidth;
++            itemWidth = textWidth + padding * 2;
++            horizontalMargin = padding * 2;
++            verticalMargin = padding * 6;
++            break;
++        }
++        case IconsModeSettings::LayoutStyle::Windows: {
++            // Windows 7 to 11: cells a little wider than the icon, and at least 10 characters
++            // wide for small icons.
++            const int textWidth = qMax(iconSize + charWidth, 10 * charWidth) + extraTextWidth;
++            itemWidth = textWidth + padding * 2;
++            horizontalMargin = padding * 3;
++            verticalMargin = padding * 2;
++            break;
++        }
++        case IconsModeSettings::LayoutStyle::Dolphin: {
++            // an exponential factor based on zoom, 0 -> 1, 4 -> 1.36 8 -> ~1.85, 16 -> 3.4
++            auto zoomFactor = qExp(m_zoomLevel / 13.0);
++            // 9 is the average char width for 10pt Noto Sans, making fontFactor =1
++            // by each pixel the font gets larger the factor increases by 1/9
++            auto fontFactor = charWidth / 9.0;
++            // 48 is chosen as the magic number here to give more room for the text to be readable
++            itemWidth = 48 + IconsModeSettings::textWidthIndex() * 64 * fontFactor * zoomFactor;
++
++            if (itemWidth < iconSize + padding * 2 * zoomFactor) {
++                itemWidth = iconSize + padding * 2 * zoomFactor;
++            }
++
++            const auto margin = style()->pixelMetric(QStyle::PM_SizeGripSize);
++            horizontalMargin = margin;
++            verticalMargin = margin;
++            break;
++        }
++        }
+ 
+         itemHeight = padding * 3 + iconSize + option.fontMetrics.lineSpacing();
+-
+-        horizontalMargin = padding * 3;
+-        verticalMargin = padding * 2;
+         maxTextLines = IconsModeSettings::maximumTextLines();
+         break;
+     }

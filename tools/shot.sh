@@ -1,19 +1,28 @@
 #!/bin/bash
-# Usage (in the build container, through ./grampus shot): tools/shot.sh <out.png> [width] [folder]
+# Usage (in the build container, through ./grampus shot): tools/shot.sh <out.png> [width] [folder] [layout]
 # Shows a folder of sample files in work/build's grampus under Xvfb and saves a screenshot.
 # The folders are the ones tools/explorer/prep.ps1 makes in Windows, to compare with Explorer:
 #   sample  everyday names (default)
 #   probe   names that show the wrapping and line limit
 #   probe2  short names and one long one, for row heights
+# The layout is the icon view's layout style, WindowsXP, Windows or Dolphin, with the label
+# width and number of lines that the settings dialog picks for it.
 set -euo pipefail
 out=$(realpath -m "$1")
 width=${2:-1000}
 folder=/tmp/${3:-sample}
+layout=${4:-Windows}
 export HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/run QT_QPA_PLATFORM=xcb DISPLAY=:99 QT_STYLE_OVERRIDE=Breeze
 mkdir -p "$HOME/.config" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 printf '[Icons]\nTheme=breeze\n[General]\nfont=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n' > "$HOME/.config/kdeglobals"
-printf '[General]\nShowStatusBar=Disabled\n' > "$HOME/.config/grampusrc"
+case $layout in
+    WindowsXP) width_index=0 lines=2 ;;
+    Windows) width_index=0 lines=4 ;;
+    Dolphin) width_index=1 lines=3 ;;
+esac
+printf '[General]\nShowStatusBar=Disabled\n[IconsMode]\nLayoutStyle=%s\nTextWidthIndex=%s\nMaximumTextLines=%s\n' \
+    "$layout" "$width_index" "$lines" > "$HOME/.config/grampusrc"
 
 mkdir -p /tmp/sample/Documents /tmp/sample/Music "/tmp/sample/Project files" /tmp/probe /tmp/probe2
 (

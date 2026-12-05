@@ -53,7 +53,7 @@ build)
         cmake --build work/build'
     ;;
 shot)
-    in_container "tools/shot.sh '$2' '${3:-1000}' '${4:-sample}'"
+    in_container "tools/shot.sh '$2' '${3:-1000}' '${4:-sample}' '${5:-Windows}'"
     ;;
 explorer)
     share=~/grampus-win10/shared
