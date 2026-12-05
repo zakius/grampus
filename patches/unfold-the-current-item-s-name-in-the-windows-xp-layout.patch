@@ -1,0 +1,183 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 14:11:54 +0100
+Subject: [PATCH] Unfold the current item's name in the Windows XP layout
+
+As in Windows XP, the current item shows its whole name over the items below it while it is selected and the view has the focus, broken inside words where needed. Other selected items keep their short names.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kitemviews/kfileitemlistwidget.cpp     |  1 +
+ src/kitemviews/kstandarditemlistwidget.cpp | 57 ++++++++++++++++++++--
+ src/kitemviews/kstandarditemlistwidget.h   |  4 ++
+ 3 files changed, 57 insertions(+), 5 deletions(-)
+
+diff --git a/src/kitemviews/kfileitemlistwidget.cpp b/src/kitemviews/kfileitemlistwidget.cpp
+index ccb1819..d583e37 100644
+--- a/src/kitemviews/kfileitemlistwidget.cpp
++++ b/src/kitemviews/kfileitemlistwidget.cpp
+@@ -203,6 +203,7 @@ void KFileItemListWidget::hoverSequenceStarted()
+ void KFileItemListWidget::forceUpdate()
+ {
+     updateAdditionalInfoTextColor();
++    updateUnfolding();
+     // icon layout does not include the icons in the item selection rectangle
+     // so its icon does not need updating
+     if (listView()->itemLayout() != KStandardItemListView::ItemLayout::IconsLayout) {
+diff --git a/src/kitemviews/kstandarditemlistwidget.cpp b/src/kitemviews/kstandarditemlistwidget.cpp
+index 365ad4d..4db7cde 100644
+--- a/src/kitemviews/kstandarditemlistwidget.cpp
++++ b/src/kitemviews/kstandarditemlistwidget.cpp
+@@ -285,6 +285,7 @@ KStandardItemListWidget::KStandardItemListWidget(KItemListWidgetInformant *infor
+     , m_isExpandable(false)
+     , m_highlightEntireRow(false)
+     , m_supportsItemExpanding(false)
++    , m_unfolded(false)
+     , m_dirtyLayout(true)
+     , m_dirtyContent(true)
+     , m_dirtyContentRoles()
+@@ -362,6 +363,11 @@ void KStandardItemListWidget::paint(QPainter *painter, const QStyleOptionGraphic
+ {
+     const_cast<KStandardItemListWidget *>(this)->triggerCacheRefreshing();
+ 
++    if (m_unfolded) {
++        // Cover the items that the unfolded name overlaps.
++        painter->fillRect(selectionRectFull(), styleOption().palette.color(QPalette::Base));
++    }
++
+     KItemListWidget::paint(painter, option, widget);
+ 
+     if (!m_expansionArea.isEmpty()) {
+@@ -500,6 +506,14 @@ void KStandardItemListWidget::paint(QPainter *painter, const QStyleOptionGraphic
+ #endif
+ }
+ 
++QRectF KStandardItemListWidget::boundingRect() const
++{
++    if (m_unfolded) {
++        return selectionRectFull();
++    }
++    return KItemListWidget::boundingRect();
++}
++
+ QRectF KStandardItemListWidget::textRect() const
+ {
+     const_cast<KStandardItemListWidget *>(this)->triggerCacheRefreshing();
+@@ -565,6 +579,9 @@ QRectF KStandardItemListWidget::selectionRectFull() const
+         if (m_layout == CompactLayout) {
+             return rect().adjusted(-padding, 0, padding, 0);
+         }
++        if (m_unfolded) {
++            return rect() | m_textRect;
++        }
+         return rect();
+     }
+ }
+@@ -837,6 +854,7 @@ void KStandardItemListWidget::styleOptionChanged(const KItemListStyleOption &cur
+ 
+     updateAdditionalInfoTextColor();
+     m_dirtyLayout = true;
++    updateUnfolding();
+ }
+ 
+ void KStandardItemListWidget::hoveredChanged(bool hovered)
+@@ -847,11 +865,34 @@ void KStandardItemListWidget::hoveredChanged(bool hovered)
+     m_dirtyLayout = true;
+ }
+ 
++void KStandardItemListWidget::currentChanged(bool current)
++{
++    Q_UNUSED(current)
++    updateUnfolding();
++}
++
+ void KStandardItemListWidget::selectedChanged(bool selected)
+ {
+     Q_UNUSED(selected)
+     updateAdditionalInfoTextColor();
+     m_dirtyContent = true;
++    updateUnfolding();
++}
++
++void KStandardItemListWidget::updateUnfolding()
++{
++    // Windows XP shows the whole name of the current item over the items below it, while
++    // the item is selected and the view has the focus.
++    const bool hasFocus = isActiveWindow() && scene() && scene()->views()[0]->parentWidget()->hasFocus();
++    const bool unfolded = m_layout == IconsLayout && isWindowsXPStyle() && isCurrent() && isSelected() && hasFocus;
++    if (unfolded == m_unfolded) {
++        return;
++    }
++    prepareGeometryChange();
++    m_unfolded = unfolded;
++    setZValue(unfolded ? 1 : 0);
++    m_dirtyLayout = true;
++    update();
+ }
+ 
+ void KStandardItemListWidget::pressedChanged(bool pressed)
+@@ -1368,17 +1409,23 @@ void KStandardItemListWidget::updateIconsLayoutTextCache()
+     if (isWindowsXPStyle()) {
+         // Windows XP breaks lines only at spaces. It ends a word too long for its line with
+         // "…", and the last line too when more of the name is left.
++        // An unfolded name is whole, broken inside words where needed.
+         QTextOption wordWrap = nameTextInfo->staticText.textOption();
+-        wordWrap.setWrapMode(QTextOption::WordWrap);
++        wordWrap.setWrapMode(m_unfolded ? QTextOption::WrapAtWordBoundaryOrAnywhere : QTextOption::WordWrap);
+         layout.setTextOption(wordWrap);
++        const int maxLines = m_unfolded ? 0 : option.maxTextLines;
+         layout.beginLayout();
+         QStringList lines;
+         while ((line = layout.createLine()).isValid()) {
+             line.setLineWidth(maxWidth);
+-            const bool isLastLine = lines.count() + 1 == option.maxTextLines;
+-            QString lineText = isLastLine ? nameText.mid(line.textStart()) : nameText.mid(line.textStart(), line.textLength());
+-            lineText = lineText.trimmed();
+-            lineText = m_customizedFontMetrics.elidedText(lineText, Qt::ElideRight, maxWidth);
++            const bool isLastLine = lines.count() + 1 == maxLines;
++            const bool isTextLeft = line.textStart() + line.textLength() < nameText.length();
++            QString lineText = nameText.mid(line.textStart(), line.textLength()).trimmed();
++            if (isLastLine && isTextLeft) {
++                lineText = m_customizedFontMetrics.elidedText(nameText.mid(line.textStart()).trimmed(), Qt::ElideRight, maxWidth);
++            } else if (line.naturalTextWidth() > maxWidth) {
++                lineText = m_customizedFontMetrics.elidedText(lineText, Qt::ElideRight, maxWidth);
++            }
+             lines.append(lineText);
+             nameWidth = qMax(nameWidth, qreal(m_customizedFontMetrics.horizontalAdvance(lineText)));
+             nameHeight += line.height();
+diff --git a/src/kitemviews/kstandarditemlistwidget.h b/src/kitemviews/kstandarditemlistwidget.h
+index b8b2e12..1e7112d 100644
+--- a/src/kitemviews/kstandarditemlistwidget.h
++++ b/src/kitemviews/kstandarditemlistwidget.h
+@@ -104,6 +104,7 @@ public:
+     bool supportsItemExpanding() const;
+ 
+     void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget = nullptr) override;
++    QRectF boundingRect() const override;
+ 
+     QRectF textRect() const override;
+     QRectF textFocusRect() const override;
+@@ -179,6 +180,7 @@ protected:
+     void sidePaddingChanged(qreal leftPaddingWidth, qreal rightPaddingWidth) override;
+     void styleOptionChanged(const KItemListStyleOption &current, const KItemListStyleOption &previous) override;
+     void hoveredChanged(bool hovered) override;
++    void currentChanged(bool current) override;
+     void selectedChanged(bool selected) override;
+     void pressedChanged(bool pressed) override;
+     void siblingsInformationChanged(const QBitArray &current, const QBitArray &previous) override;
+@@ -194,6 +196,7 @@ protected:
+         QStaticText staticText;
+     };
+     void updateAdditionalInfoTextColor();
++    void updateUnfolding();
+ 
+ public Q_SLOTS:
+     void finishRoleEditing();
+@@ -277,6 +280,7 @@ private:
+     bool m_isExpandable;
+     bool m_highlightEntireRow;
+     bool m_supportsItemExpanding;
++    bool m_unfolded;
+ 
+     bool m_dirtyLayout;
+     bool m_dirtyContent;

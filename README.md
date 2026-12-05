@@ -12,7 +12,7 @@ Grampus is the genus of Risso's dolphin. As an old English word, it also means a
 - It is its own app: separate program, library, D-Bus names, desktop entry and settings, so Dolphin stays installed and untouched.
 - The icon view lays out its grid as Explorer does. Settings → View → Icons → Layout picks which Explorer, and also sets the label width and number of lines that go with it:
   - **Windows 7 to 11** (the default), measured at Medium icons: columns about 10 characters wide with fixed gaps, and unused width at the end. Names take up to 4 lines, break at spaces or anywhere inside a long word (not after hyphens), and end in "…" without the extension. Each row is as tall as its tallest name.
-  - **Windows XP**, measured in the Icons view: columns about 13 characters wide. Names take up to 2 lines and break only at spaces; a word too long for its line ends in "…". Every row is the same height.
+  - **Windows XP**, measured in the Icons view: columns about 13 characters wide. Names take up to 2 lines and break only at spaces; a word too long for its line ends in "…". Every row is the same height. While the view has the focus, the selected current item shows its whole name over the items below it.
   - **Dolphin**: Dolphin's own grid, with unused width spread over the gaps.
 
 ## Commands
@@ -24,7 +24,7 @@ Grampus is the genus of Risso's dolphin. As an old English word, it also means a
 | `./grampus src` | Makes `work/src`: Dolphin at the tag in `UPSTREAM`, one commit per patch. |
 | `./grampus export` | Writes the commits in `work/src` back to `patches/` and `patches/series`. |
 | `./grampus build` | Compiles `work/src` into `work/build`, to check that it builds. |
-| `./grampus shot <out.png> [width] [folder] [layout]` | Screenshots the built grampus showing a sample folder (`sample`, `probe` or `probe2`, see `tools/shot.sh`) in an icon layout (`Windows`, `WindowsXP` or `Dolphin`), under Xvfb. |
+| `./grampus shot <out.png> [width] [folder] [layout] [type]` | Screenshots the built grampus showing a sample folder (`sample`, `probe` or `probe2`, see `tools/shot.sh`) in an icon layout (`Windows`, `WindowsXP` or `Dolphin`), under Xvfb. Text to type selects an item by the start of its name. |
 | `./grampus explorer <out.png> [folder] [select]` | Screenshots Windows 10 Explorer showing the same folder at Medium icons, in the `grampus-win10` VM. |
 | `./grampus rpm` | Builds the `grampus` package from Fedora's `dolphin` source package (`build/grampus.spec`) into `work/rpms`. |
 | `./grampus release` | Runs `rpm`, tags the commit, and publishes the packages as a GitHub release and in [repo.zakius.xyz](https://repo.zakius.xyz). |

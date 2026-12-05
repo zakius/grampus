@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage (in the build container, through ./grampus shot): tools/shot.sh <out.png> [width] [folder] [layout]
+# Usage (in the build container, through ./grampus shot): tools/shot.sh <out.png> [width] [folder] [layout] [type]
 # Shows a folder of sample files in work/build's grampus under Xvfb and saves a screenshot.
 # The folders are the ones tools/explorer/prep.ps1 makes in Windows, to compare with Explorer:
 #   sample  everyday names (default)
@@ -7,11 +7,13 @@
 #   probe2  short names and one long one, for row heights
 # The layout is the icon view's layout style, WindowsXP, Windows or Dolphin, with the label
 # width and number of lines that the settings dialog picks for it.
+# The text to type is typed into the view first, to select the item whose name starts with it.
 set -euo pipefail
 out=$(realpath -m "$1")
 width=${2:-1000}
 folder=/tmp/${3:-sample}
 layout=${4:-Windows}
+type=${5:-}
 export HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/run QT_QPA_PLATFORM=xcb DISPLAY=:99 QT_STYLE_OVERRIDE=Breeze
 mkdir -p "$HOME/.config" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
@@ -44,6 +46,9 @@ openbox > /dev/null 2>&1 &
 dbus-run-session -- /grampus/work/build/bin/grampus --new-window "$folder" > /tmp/grampus.log 2>&1 &
 sleep 6
 xdotool search --sync --onlyvisible --class grampus windowsize --sync "$width" 600 windowmove 0 0
+if [ -n "$type" ]; then
+    xdotool type --delay 100 "$type"
+fi
 sleep 2
 import -window root -crop "${width}x600+0+0" "$out"
 kill $(jobs -p)
