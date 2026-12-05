@@ -9,7 +9,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  src/CMakeLists.txt                            |   5 +-
  src/dbusinterface.cpp                         |   4 +-
- src/dolphin.qrc                               |   2 +-
+ src/dolphin.qrc                               |   4 +-
  src/dolphinmainwindow.cpp                     |   4 +-
  src/dolphintabwidget.cpp                      |   4 +-
  src/global.cpp                                |   8 +-
@@ -28,7 +28,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  .../dolphin_versioncontrolsettings.kcfg       |   2 +-
  .../interface/folderstabssettingspage.cpp     |   2 +-
  src/settings/viewpropertiesdialog.cpp         |   2 +-
- 21 files changed, 212 insertions(+), 30 deletions(-)
+ 21 files changed, 213 insertions(+), 31 deletions(-)
  create mode 100644 src/io.github.zakius.grampus.desktop
 
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
@@ -84,16 +84,18 @@ index 1854449..6589c0b 100644
          Dolphin::openNewWindow(urls, nullptr, Dolphin::OpenNewWindowFlag::Select);
      };
 diff --git a/src/dolphin.qrc b/src/dolphin.qrc
-index bd32ef7..4461e69 100644
+index bd32ef7..c6b350b 100644
 --- a/src/dolphin.qrc
 +++ b/src/dolphin.qrc
-@@ -1,5 +1,5 @@
+@@ -1,6 +1,6 @@
  <RCC>
 -<qresource prefix="/kxmlgui5/dolphin">
+-<file>dolphinui.rc</file>
 +<qresource prefix="/kxmlgui5/grampus">
- <file>dolphinui.rc</file>
++<file alias="grampusui.rc">dolphinui.rc</file>
  <file>dolphinuiforphones.rc</file>
  </qresource>
+ </RCC>
 diff --git a/src/dolphinmainwindow.cpp b/src/dolphinmainwindow.cpp
 index c8e7e5f..af76c8d 100644
 --- a/src/dolphinmainwindow.cpp

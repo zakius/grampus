@@ -8,7 +8,7 @@ export HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/run QT_QPA_PLATFORM=xcb DISPLAY=:99 Q
 mkdir -p "$HOME/.config" "$XDG_RUNTIME_DIR" /tmp/sample/Documents /tmp/sample/Music "/tmp/sample/Project files"
 chmod 700 "$XDG_RUNTIME_DIR"
 printf '[Icons]\nTheme=breeze\n[General]\nfont=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n' > "$HOME/.config/kdeglobals"
-printf '[General]\nShowStatusBar=Disabled\n' > "$HOME/.config/dolphinrc"
+printf '[General]\nShowStatusBar=Disabled\n' > "$HOME/.config/grampusrc"
 cd /tmp/sample
 touch "Report final version 2024.pdf" my_project_notes.txt IMG_20240512_183045.jpg \
     Quarterly-budget-summary-2025.xlsx README.md a.txt archive.tar.gz setup.sh \
