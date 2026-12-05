@@ -1,10 +1,11 @@
 #!/bin/bash
-# Usage: ./grampus src | export | build | shot <out.png> [width] | rpm
+# Usage: ./grampus src | export | build | shot <out.png> [width] | rpm | release
 #   src     make work/src: Dolphin at the pinned tag, one commit per patch
 #   export  write the commits in work/src back to patches/ and patches/series
 #   build   compile work/src in the build container (work/build)
 #   shot    screenshot work/build's Dolphin showing sample files, under Xvfb
 #   rpm     rebuild Fedora's dolphin package with the patches (work/rpms)
+#   release rpm, then publish it as a GitHub release and in repo.zakius.xyz
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -54,31 +55,28 @@ shot)
     in_container "tools/shot.sh '$2' '${3:-1000}'"
     ;;
 rpm)
-    # Fedora's own package with our patches after Fedora's, and ".grampus" on the
-    # release so dnf prefers it over the same Fedora build.
     rm -rf work/rpmbuild work/rpms
     mkdir -p work/rpmbuild/SOURCES work/rpms
-    in_container "
-        top=/grampus/work/rpmbuild
-        cd \$top
-        dnf download -q --source dolphin-$version
-        rpm2cpio dolphin-$version-*.src.rpm | (cd SOURCES && cpio -idm --quiet)
-        patches=
-        while read -r patch; do
-            case \$patch in '#'*|'') continue ;; esac
-            cp /grampus/patches/\$patch SOURCES/grampus-\$patch
-            patches=\"\$patches\nPatch: grampus-\$patch\"
-        done < /grampus/patches/series
-        awk -v patches=\"\$patches\" '
-            /^Release:/ { \$0 = \$0 \".grampus\" }
-            /^(%description|%package)/ && !done { print substr(patches, 2) \"\n\"; done = 1 }
-            { print }' SOURCES/dolphin.spec > dolphin.spec
-        rpmbuild -bb --define \"_topdir \$top\" --nocheck dolphin.spec
-        cp RPMS/*/*.rpm /grampus/work/rpms/"
+    in_container "build/rpm.sh $version $(git rev-list --count HEAD)"
     ls work/rpms
     ;;
+release)
+    if [ -n "$(git status --porcelain)" ]; then
+        echo "Commit your changes first: the build number counts commits." >&2
+        exit 1
+    fi
+    "$0" rpm
+    tag=v$(rpm -qp --qf '%{version}-%{release}' work/rpms/dolphin-2*.rpm)
+    git tag "$tag"
+    git push -q origin main "$tag"
+    gh release create "$tag" --title "$tag" \
+        --notes "Fedora's dolphin $version with: $(grep -v '^#' patches/series | sed 's/\.patch$//' | paste -sd, | sed 's/,/, /g')" \
+        work/rpms/dolphin-2*.rpm work/rpms/dolphin-libs-2*.rpm
+    # repo.zakius.xyz picks up the new release.
+    gh api repos/zakius/repo/dispatches -f event_type=release
+    ;;
 *)
-    sed -n '2,7s/^# \?//p' "$0"
+    sed -n '2,8s/^# \?//p' "$0"
     exit 1
     ;;
 esac
