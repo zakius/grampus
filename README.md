@@ -2,7 +2,7 @@
 
 grampus is KDE's Dolphin with some of Windows Explorer's habits. It is built from Fedora's `dolphin` source package with a few patches, for Fedora and as a .deb for Ubuntu 26.10 and Debian unstable, and installs next to Dolphin as its own app, `io.github.zakius.grampus`: the `grampus` program, its library, and its desktop entry. Its settings are its own too (`~/.config/grampusrc`, `~/.local/share/kxmlgui5/grampus/`, `~/.local/share/grampus/`).
 
-Grampus is the genus of Risso's dolphin. As an old English word, it also means a loud, grumpy person.
+Grampus is the genus of Risso's dolphin. As an old English word, it also means a loud, grumpy person. 🤓☝
 
 ## What it changes
 
