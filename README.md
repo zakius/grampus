@@ -10,7 +10,7 @@ Grampus is the genus of Risso's dolphin. As an old English word, it also means a
 - A right-button drag asks whether to move, copy or link on drop.
 - Service menu actions, such as Ark's archive actions, come right after "Open With", near the cursor, as on Windows 10. "Copy To" and "Move To" follow, then Cut, Copy, Rename and Delete.
 - It is its own app: separate program, library, D-Bus names, desktop entry and settings, so Dolphin stays installed and untouched.
-- The icon view lays out a regular grid as Explorer does. Cells are a little wider than the icon, gaps stay fixed when the window is resized, and every row is equally tall. Names wrap only where a line may break (spaces, after hyphens), take at most two lines, and end in "…" before the extension.
+- The icon view lays out its grid as Explorer does in Windows 10 and 11, measured at Medium icons: columns about 10 characters wide with fixed gaps, and unused width at the end. Names take up to 4 lines, break at spaces or anywhere inside a long word (not after hyphens), and end in "…" without the extension. Each row is as tall as its tallest name.
 
 ## Commands
 
@@ -21,11 +21,25 @@ Grampus is the genus of Risso's dolphin. As an old English word, it also means a
 | `./grampus src` | Makes `work/src`: Dolphin at the tag in `UPSTREAM`, one commit per patch. |
 | `./grampus export` | Writes the commits in `work/src` back to `patches/` and `patches/series`. |
 | `./grampus build` | Compiles `work/src` into `work/build`, to check that it builds. |
-| `./grampus shot <out.png> [width]` | Screenshots the built Dolphin showing sample files, under Xvfb. |
+| `./grampus shot <out.png> [width] [folder]` | Screenshots the built grampus showing a sample folder (`sample`, `probe` or `probe2`, see `tools/shot.sh`), under Xvfb. |
+| `./grampus explorer <out.png> [folder] [select]` | Screenshots Windows 10 Explorer showing the same folder at Medium icons, in the `grampus-win10` VM. |
 | `./grampus rpm` | Builds the `grampus` package from Fedora's `dolphin` source package (`build/grampus.spec`) into `work/rpms`. |
 | `./grampus release` | Runs `rpm`, tags the commit, and publishes the packages as a GitHub release and in [repo.zakius.xyz](https://repo.zakius.xyz). |
 
 To change a patch, edit `work/src`, amend or fix up its commit, and run `./grampus export`. A new patch is a new commit.
+
+## Comparing with Explorer
+
+`./grampus explorer` runs in `grampus-win10`, a [dockur/windows](https://github.com/dockur/windows) VM with Windows 10 LTSC. It reaches the VM over SSH with the key `~/.ssh/grampus-win10-vm`, which `tools/explorer/install.bat` authorizes on the first logon, and runs `tools/explorer/` from the shared folder. To create the VM, put `install.bat` in `~/grampus-win10/oem/` and run:
+
+```sh
+docker run -d --name grampus-win10 -e VERSION=10l -e RAM_SIZE=6G -e CPU_CORES=4 -e DISK_SIZE=40G \
+  -e USERNAME=grampus -e PASSWORD=<password> --device /dev/kvm --device /dev/net/tun --cap-add NET_ADMIN \
+  --stop-timeout 120 -p 127.0.0.1:8011:8006 -p 127.0.0.1:2226:22 -v ~/grampus-win10/storage:/storage \
+  -v ~/grampus-win10/shared:/shared -v ~/grampus-win10/oem:/oem dockurr/windows
+```
+
+The screen is at <http://127.0.0.1:8011>. Stop the VM with `docker stop grampus-win10` when you're done.
 
 ## Installing
 

@@ -1,5 +1,5 @@
 open-context-menus-on-right-button-release.patch
 right-button-drag-asks-what-to-do-on-drop.patch
 put-service-menu-actions-right-after-open-with.patch
-lay-out-the-icon-view-in-a-regular-grid-as-explorer-does.patch
+lay-out-the-icon-view-as-windows-explorer-does.patch
 make-grampus-its-own-app-next-to-dolphin.patch

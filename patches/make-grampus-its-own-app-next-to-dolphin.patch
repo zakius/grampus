@@ -514,7 +514,7 @@ index b29526d..f933364 100644
      <signal name="sortingChoiceChanged" />
      <signal name="splitViewChanged" />
 diff --git a/src/settings/dolphin_iconsmodesettings.kcfg b/src/settings/dolphin_iconsmodesettings.kcfg
-index 19cba5a..49cc6a4 100644
+index 6ea7fc5..b257904 100644
 --- a/src/settings/dolphin_iconsmodesettings.kcfg
 +++ b/src/settings/dolphin_iconsmodesettings.kcfg
 @@ -6,7 +6,7 @@

@@ -1,21 +1,22 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: zakius <2071503+zakius@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 11:59:36 +0100
-Subject: [PATCH] Lay out the icon view in a regular grid, as Explorer does
+Subject: [PATCH] Lay out the icon view as Windows Explorer does
 
-Cells are a little wider than the icon or 12 characters, whichever is more, and keep fixed gaps when the view is resized. Every row has room for the maximum number of name lines. Names wrap only where Unicode allows a line break, at most two lines by default, and are elided at the end before the extension.
+Measured against Explorer in Windows 10 and 11 at Medium icons: columns about 10 characters wide with fixed gaps and unused width at the end, names of up to 4 lines broken at spaces or anywhere inside a long word but not after hyphens, each row as tall as its tallest name, and an ellipsis at the end that drops the extension.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- src/kitemviews/kstandarditemlistwidget.cpp    | 11 +++++++---
- .../private/kitemlistviewlayouter.cpp         | 11 ++--------
+ src/kitemviews/kstandarditemlistwidget.cpp    | 29 +++++++++----------
+ .../private/kitemlistviewlayouter.cpp         | 11 ++-----
  .../dolphin_contentdisplaysettings.kcfg       |  2 +-
- src/settings/dolphin_iconsmodesettings.kcfg   |  4 ++--
- src/views/dolphinitemlistview.cpp             | 22 +++++++------------
- 5 files changed, 21 insertions(+), 29 deletions(-)
+ src/settings/dolphin_iconsmodesettings.kcfg   |  4 +--
+ src/settings/viewmodes/contentdisplaytab.cpp  |  2 +-
+ src/views/dolphinitemlistview.cpp             | 22 +++++---------
+ 6 files changed, 28 insertions(+), 42 deletions(-)
 
 diff --git a/src/kitemviews/kstandarditemlistwidget.cpp b/src/kitemviews/kstandarditemlistwidget.cpp
-index ddd3fe0..54e4266 100644
+index ddd3fe0..484e0f5 100644
 --- a/src/kitemviews/kstandarditemlistwidget.cpp
 +++ b/src/kitemviews/kstandarditemlistwidget.cpp
 @@ -17,7 +17,6 @@
@@ -26,34 +27,59 @@ index ddd3fe0..54e4266 100644
  #include <klocalizedstring.h>
  
  #include <QApplication>
-@@ -157,7 +156,7 @@ void KStandardItemListWidgetInformant::calculateIconsLayoutItemSizeHints(QVector
+@@ -29,6 +28,16 @@
+ #include <QTextBoundaryFinder>
+ #include <QVariantAnimation>
+ 
++// Windows Explorer breaks a name at spaces, and anywhere inside a word too long for the
++// line, but not after hyphens. A word joiner after each hyphen keeps the line breaker
++// from breaking there.
++static QString withExplorerBreaks(const QString &text)
++{
++    QString result = text;
++    result.replace(QLatin1Char('-'), QStringLiteral("-\u2060"));
++    return result;
++}
++
+ // #define KSTANDARDITEMLISTWIDGET_DEBUG
+ 
+ KStandardItemListWidgetInformant::KStandardItemListWidgetInformant()
+@@ -157,7 +166,7 @@ void KStandardItemListWidgetInformant::calculateIconsLayoutItemSizeHints(QVector
          // If the current item is a link, we use the customized link font instead of the normal font.
          const QFont &font = itemIsLink(index, view) ? linkFont : normalFont;
  
 -        const QString &text = KStringHandler::preProcessWrap(itemText(index, view));
-+        const QString &text = itemText(index, view);
++        const QString text = withExplorerBreaks(itemText(index, view));
  
          // Calculate the number of lines required for wrapping the name
          qreal textHeight = 0;
-@@ -180,6 +179,12 @@ void KStandardItemListWidgetInformant::calculateIconsLayoutItemSizeHints(QVector
-         }
-         layout.endLayout();
+@@ -1289,18 +1298,8 @@ QString KStandardItemListWidget::elideText(QString text, qreal maxWidth) const
+     }
  
-+        // Every cell has room for the maximum number of lines, as in Windows Explorer,
-+        // so all rows are equally tall.
-+        if (option.maxTextLines > 0) {
-+            textHeight = option.maxTextLines * option.fontMetrics.lineSpacing();
-+        }
-+
-         // Add one line for each additional information
-         textHeight += additionalRolesSpacing;
+     if (ContentDisplaySettings::elidingMode() == ContentDisplaySettings::ElidingMode::Right) {
+-        qsizetype lastDotPosition = text.lastIndexOf(".");
+-        QString extension = text.mid(lastDotPosition);
+-
+-        if (m_customizedFontMetrics.horizontalAdvance(QStringLiteral("…") + extension) > maxWidth) {
+-            extension = "";
+-            lastDotPosition = text.size();
+-        }
+-
+-        maxWidth -= m_customizedFontMetrics.horizontalAdvance(extension);
+-        QString leftPart = m_customizedFontMetrics.elidedText(text.left(lastDotPosition), Qt::ElideRight, maxWidth);
+-
+-        return leftPart + extension;
++        // As in Windows Explorer, the extension goes too.
++        return m_customizedFontMetrics.elidedText(text, Qt::ElideRight, maxWidth);
+     }
  
-@@ -1339,7 +1344,7 @@ void KStandardItemListWidget::updateIconsLayoutTextCache()
+     Q_UNREACHABLE();
+@@ -1339,7 +1338,7 @@ void KStandardItemListWidget::updateIconsLayoutTextCache()
      // Initialize properties for the "text" role. It will be used as anchor
      // for initializing the position of the other roles.
      TextInfo *nameTextInfo = m_textInfo.value("text");
 -    const QString nameText = KStringHandler::preProcessWrap(escapeString(values["text"].toString()));
-+    const QString nameText = escapeString(values["text"].toString());
++    const QString nameText = withExplorerBreaks(escapeString(values["text"].toString()));
      nameTextInfo->staticText.setText(nameText);
  
      // Calculate the number of lines required for the name and the required width
@@ -94,7 +120,7 @@ index 6e8f8e9..e704d3d 100644
      </group>
  </kcfg>
 diff --git a/src/settings/dolphin_iconsmodesettings.kcfg b/src/settings/dolphin_iconsmodesettings.kcfg
-index 7948af7..19cba5a 100644
+index 7948af7..6ea7fc5 100644
 --- a/src/settings/dolphin_iconsmodesettings.kcfg
 +++ b/src/settings/dolphin_iconsmodesettings.kcfg
 @@ -25,11 +25,11 @@
@@ -107,12 +133,25 @@ index 7948af7..19cba5a 100644
          <entry name="MaximumTextLines" type="Int">
              <label>Maximum textlines (0 means unlimited)</label>
 -            <default>3</default>
-+            <default>2</default>
++            <default>4</default>
          </entry>
      </group>
  </kcfg>
+diff --git a/src/settings/viewmodes/contentdisplaytab.cpp b/src/settings/viewmodes/contentdisplaytab.cpp
+index 747c3ff..b277e84 100644
+--- a/src/settings/viewmodes/contentdisplaytab.cpp
++++ b/src/settings/viewmodes/contentdisplaytab.cpp
+@@ -105,7 +105,7 @@ ContentDisplayTab::ContentDisplayTab(QWidget *parent)
+     permissionsFormatGroup->addButton(m_useCombinedPermissions);
+ 
+     m_elideMiddle = new QRadioButton(i18nc("@option:radio Long file names", "Elide in the middle (e.g. ’Some very… name.txt')"));
+-    m_elideEnding = new QRadioButton(i18nc("@option:radio Long file names", "Elide at the end (e.g. ’Some very long….txt')"));
++    m_elideEnding = new QRadioButton(i18nc("@option:radio Long file names", "Elide at the end (e.g. ’Some very long na…')"));
+ 
+     topLayout->addRow(i18nc("@title:group", "Long file names:"), m_elideMiddle);
+     topLayout->addRow(QString(), m_elideEnding);
 diff --git a/src/views/dolphinitemlistview.cpp b/src/views/dolphinitemlistview.cpp
-index 937733b..5ae56c6 100644
+index 937733b..8745e4a 100644
 --- a/src/views/dolphinitemlistview.cpp
 +++ b/src/views/dolphinitemlistview.cpp
 @@ -208,23 +208,17 @@ void DolphinItemListView::updateGridSize()
@@ -131,10 +170,10 @@ index 937733b..5ae56c6 100644
 -            itemWidth = iconSize + padding * 2 * zoomFactor;
 -        }
 +        // Cells as in Windows Explorer: a little wider than the icon, and at least
-+        // 12 characters wide for small icons. Each step of the label width setting
++        // 10 characters wide for small icons. Each step of the label width setting
 +        // adds 4 characters.
 +        const int charWidth = option.fontMetrics.averageCharWidth();
-+        const int textWidth = qMax(iconSize + charWidth, 12 * charWidth) + IconsModeSettings::textWidthIndex() * 4 * charWidth;
++        const int textWidth = qMax(iconSize + charWidth, 10 * charWidth) + IconsModeSettings::textWidthIndex() * 4 * charWidth;
 +        itemWidth = textWidth + padding * 2;
  
          itemHeight = padding * 3 + iconSize + option.fontMetrics.lineSpacing();
@@ -142,7 +181,7 @@ index 937733b..5ae56c6 100644
 -        const auto margin = style()->pixelMetric(QStyle::PM_SizeGripSize);
 -        horizontalMargin = margin;
 -        verticalMargin = margin;
-+        horizontalMargin = padding * 2;
++        horizontalMargin = padding * 3;
 +        verticalMargin = padding * 2;
          maxTextLines = IconsModeSettings::maximumTextLines();
          break;

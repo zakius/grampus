@@ -1,9 +1,10 @@
 #!/bin/bash
-# Usage: ./grampus src | export | build | shot <out.png> [width] | rpm | release
+# Usage: ./grampus src | export | build | shot <out.png> [width] [folder] | explorer <out.png> [folder] [select] | rpm | release
 #   src     make work/src: Dolphin at the pinned tag, one commit per patch
 #   export  write the commits in work/src back to patches/ and patches/series
 #   build   compile work/src in the build container (work/build)
-#   shot    screenshot work/build's Dolphin showing sample files, under Xvfb
+#   shot    screenshot work/build's grampus showing a sample folder, under Xvfb
+#   explorer screenshot Windows 10 Explorer showing the same folder, in the grampus-win10 VM
 #   rpm     build the grampus package from Fedora's dolphin source (work/rpms)
 #   release rpm, then publish it as a GitHub release and in repo.zakius.xyz
 set -euo pipefail
@@ -52,7 +53,20 @@ build)
         cmake --build work/build'
     ;;
 shot)
-    in_container "tools/shot.sh '$2' '${3:-1000}'"
+    in_container "tools/shot.sh '$2' '${3:-1000}' '${4:-sample}'"
+    ;;
+explorer)
+    share=~/grampus-win10/shared
+    win() {
+        ssh -i ~/.ssh/grampus-win10-vm -p 2226 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            -o LogLevel=ERROR -o ConnectTimeout=10 grampus@localhost "$@"
+    }
+    docker start grampus-win10 > /dev/null
+    timeout 600 bash -c "until $(declare -f win); win 'echo up' 2> /dev/null | grep -q up; do sleep 10; done"
+    cp tools/explorer/*.ps1 "$share/"
+    win 'powershell -NoProfile -ExecutionPolicy Bypass -File \\host.lan\Data\prep.ps1'
+    win 'powershell -NoProfile -ExecutionPolicy Bypass -File \\host.lan\Data\explorer.ps1 -Name shot'" -Folder ${3:-sample} -Select '${4:-}'"
+    cp "$share/shot.png" "$2"
     ;;
 rpm)
     rm -rf work/rpmbuild work/rpms
@@ -76,7 +90,7 @@ release)
     gh api repos/zakius/repo/dispatches -f event_type=release
     ;;
 *)
-    sed -n '2,8s/^# \?//p' "$0"
+    sed -n '2,9s/^# \?//p' "$0"
     exit 1
     ;;
 esac
