@@ -18,7 +18,7 @@ sleep 1
 openbox > /dev/null 2>&1 &
 dbus-run-session -- /grampus/work/build/bin/grampus --new-window /tmp/sample > /tmp/dolphin.log 2>&1 &
 sleep 6
-xdotool search --sync --onlyvisible --class dolphin windowsize --sync "$width" 600 windowmove 0 0
+xdotool search --sync --onlyvisible --class grampus windowsize --sync "$width" 600 windowmove 0 0
 sleep 2
 import -window root -crop "${width}x600+0+0" "$out"
 kill $(jobs -p)
