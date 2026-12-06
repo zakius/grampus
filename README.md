@@ -10,7 +10,7 @@ Grampus is the genus of Risso's dolphin, and this is another kind of Dolphin. As
 
 - Context menus open when the right button is released, as on Windows.
 - A right-button drag asks whether to move, copy or link on drop.
-- Service menu actions, such as Ark's archive actions, come right after "Open With", near the cursor, as on Windows 10. "Copy To" and "Move To" follow, then Cut, Copy, Rename and Delete.
+- Ark's Compress and Extract come in the first group, right after "Open With". The other service menu actions follow that group, near the cursor, as on Windows 10. "Copy To" and "Move To" follow, then Cut, Copy, Rename and Delete.
 - It is its own app: separate program, library, D-Bus names, desktop entry and settings, so Dolphin stays installed and untouched.
 - The icon view lays out its grid as Explorer does. Settings → View → Icons → Layout picks which Explorer, and also sets the label width and number of lines that go with it:
   - **Windows 7 to 11** (the default), measured at Medium icons: columns about 10 characters wide with fixed gaps, and unused width at the end. Names take up to 4 lines, break at spaces or anywhere inside a long word (not after hyphens), and end in "…" without the extension. Each row is as tall as its tallest name.

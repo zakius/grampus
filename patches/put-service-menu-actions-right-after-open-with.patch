@@ -5,26 +5,72 @@ Subject: [PATCH] Put service menu actions right after Open With
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- src/dolphincontextmenu.cpp | 8 ++++++--
- 1 file changed, 6 insertions(+), 2 deletions(-)
+ src/dolphincontextmenu.cpp | 43 +++++++++++++++++++++++++++++++++++---
+ src/dolphincontextmenu.h   |  5 +++++
+ 2 files changed, 45 insertions(+), 3 deletions(-)
 
 diff --git a/src/dolphincontextmenu.cpp b/src/dolphincontextmenu.cpp
-index b9b6edd..76905e1 100644
+index b9b6edd..de1ea0e 100644
 --- a/src/dolphincontextmenu.cpp
 +++ b/src/dolphincontextmenu.cpp
-@@ -309,8 +309,9 @@ void DolphinContextMenu::addItemContextMenu()
+@@ -28,6 +28,7 @@
+ #include <KJobWidgets>
+ #include <KLocalizedString>
+ #include <KNewFileMenu>
++#include <KPluginMetaData>
+ #include <KStandardAction>
+ 
+ #include <QApplication>
+@@ -35,6 +36,9 @@
+ #include <QKeyEvent>
+ #include <QAction>
+ 
++// Ark's "Compress" and "Extract" plugins, which come right after "Open With" in an item's menu.
++static const QStringList archivePlugins = {QStringLiteral("compressfileitemaction"), QStringLiteral("extractfileitemaction")};
++
+ DolphinContextMenu::DolphinContextMenu(DolphinMainWindow *parent,
+                                        const KFileItem &fileInfo,
+                                        const KFileItemList &selectedItems,
+@@ -215,6 +219,7 @@ void DolphinContextMenu::addDirectoryItemContextMenu()
+ 
+     // Insert 'Open With' entries
+     addOpenWithActions();
++    addArchiveActions();
+ 
+     // set up 'Create New' menu
+     QAction *newDirAction = m_mainWindow->actionCollection()->action(QStringLiteral("create_subdir"));
+@@ -278,6 +283,7 @@ void DolphinContextMenu::addItemContextMenu()
+             addDirectoryItemContextMenu();
+         } else if (m_context & TimelineContext || m_context & SearchContext || m_context & RecentlyUsedContext) {
+             addOpenWithActions();
++            addArchiveActions();
+ 
+             addOpenParentFolderActions();
+ 
+@@ -285,6 +291,7 @@ void DolphinContextMenu::addItemContextMenu()
+         } else {
+             // Insert 'Open With" entries
+             addOpenWithActions();
++            addArchiveActions();
+         }
+         if (m_fileInfo.isLink()) {
+             addAction(m_mainWindow->actionCollection()->action(QStringLiteral("show_target")));
+@@ -307,10 +314,12 @@ void DolphinContextMenu::addItemContextMenu()
+         }
+         // Insert 'Open With" entries
          addOpenWithActions();
++        addArchiveActions();
      }
  
 -    insertDefaultItemActions(selectedItemsProps);
 -
-+    // Service menus such as Ark's archive actions come right after "Open With", next to the
-+    // cursor, and "Copy To" and "Move To" follow them, as "Send to" does on Windows 10.
++    // Service menus come right after the first group, next to the cursor, and "Copy To" and
++    // "Move To" follow them, as "Send to" does on Windows 10.
 +    // Cut, Copy, Rename and Delete come after.
      addAdditionalActions(selectedItemsProps);
  
      // insert 'Copy To' and 'Move To' sub menus
-@@ -331,6 +332,9 @@ void DolphinContextMenu::addItemContextMenu()
+@@ -331,6 +340,9 @@ void DolphinContextMenu::addItemContextMenu()
          }
      }
  
@@ -34,3 +80,60 @@ index b9b6edd..76905e1 100644
      // insert 'Properties...' entry
      addSeparator();
      QAction *propertiesAction = m_mainWindow->actionCollection()->action(QStringLiteral("properties"));
+@@ -528,6 +540,27 @@ void DolphinContextMenu::addOpenWithActions()
+     }
+ }
+ 
++void DolphinContextMenu::addArchiveActions()
++{
++    // KFileItemActions can only leave plugins out, so leave out all but Ark's.
++    QStringList otherPlugins;
++    const QList<KPluginMetaData> plugins = KPluginMetaData::findPlugins(QStringLiteral("kf6/kfileitemaction"));
++    for (const KPluginMetaData &plugin : plugins) {
++        if (!archivePlugins.contains(plugin.pluginId())) {
++            otherPlugins << plugin.pluginId();
++        }
++    }
++    QMenu archiveMenu;
++    m_fileItemActions->addActionsTo(&archiveMenu, KFileItemActions::MenuActionSource::Plugins, {}, otherPlugins);
++
++    // Insert them above the separator that ends the "Open With" group, so they share its group.
++    QAction *before = nullptr;
++    if (!actions().isEmpty() && actions().last()->isSeparator()) {
++        before = actions().last();
++    }
++    insertActions(before, archiveMenu.actions());
++}
++
+ void DolphinContextMenu::addAdditionalActions(const KFileItemListProperties &props)
+ {
+     addSeparator();
+@@ -536,7 +569,11 @@ void DolphinContextMenu::addAdditionalActions(const KFileItemListProperties &pro
+     if (props.isLocal() && props.isDirectory() && ContextMenuSettings::showOpenTerminal()) {
+         additionalActions << m_mainWindow->actionCollection()->action(QStringLiteral("open_terminal_here"));
+     }
+-    m_fileItemActions->addActionsTo(this, KFileItemActions::MenuActionSource::All, additionalActions);
++    QStringList excludeList;
++    if (m_context & ItemContext) {
++        excludeList = archivePlugins;
++    }
++    m_fileItemActions->addActionsTo(this, KFileItemActions::MenuActionSource::All, additionalActions, excludeList);
+ 
+     const DolphinView *view = m_mainWindow->activeViewContainer()->view();
+     const QList<QAction *> versionControlActions = view->versionControlActions(m_selectedItems);
+diff --git a/src/dolphincontextmenu.h b/src/dolphincontextmenu.h
+index b357fdd..b65920a 100644
+--- a/src/dolphincontextmenu.h
++++ b/src/dolphincontextmenu.h
+@@ -89,6 +89,11 @@ private:
+      */
+     void addOpenWithActions();
+ 
++    /**
++     * Adds Ark's "Compress" and "Extract" actions
++     */
++    void addArchiveActions();
++
+     /**
+      * Add services, custom actions, plugins and version control items to the menu
+      */
