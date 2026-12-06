@@ -5,15 +5,17 @@ Subject: [PATCH] Make grampus its own app next to Dolphin
 
 The program is grampus, its library libgrampusprivate, its desktop entry, icon and D-Bus names io.github.zakius.grampus, its settings grampusrc and its toolbars and shortcuts the grampus kxmlgui component, so it installs and runs next to Dolphin without sharing files or settings.
 
+Like Dolphin's, the desktop entry asks for Meta+E and is linked into share/kglobalaccel, so the global shortcut lists grampus with Meta+E as its default.
+
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- src/CMakeLists.txt                            |   5 +-
+ src/CMakeLists.txt                            |   8 +-
  src/dbusinterface.cpp                         |   4 +-
  src/dolphin.qrc                               |   4 +-
  src/dolphinmainwindow.cpp                     |   4 +-
  src/dolphintabwidget.cpp                      |   4 +-
  src/global.cpp                                |   8 +-
- src/io.github.zakius.grampus.desktop          | 176 ++++++++++++++++++
+ src/io.github.zakius.grampus.desktop          | 177 ++++++++++++++++++
  src/main.cpp                                  |  13 +-
  .../folders/dolphin_folderspanelsettings.kcfg |   2 +-
  .../dolphin_informationpanelsettings.kcfg     |   2 +-
@@ -28,11 +30,11 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  .../dolphin_versioncontrolsettings.kcfg       |   2 +-
  .../interface/folderstabssettingspage.cpp     |   2 +-
  src/settings/viewpropertiesdialog.cpp         |   2 +-
- 21 files changed, 213 insertions(+), 31 deletions(-)
+ 21 files changed, 217 insertions(+), 31 deletions(-)
  create mode 100644 src/io.github.zakius.grampus.desktop
 
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index 319c551..c789cbe 100644
+index 319c551..79f40f6 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
 @@ -254,6 +254,8 @@ set_target_properties(dolphinprivate PROPERTIES
@@ -52,7 +54,7 @@ index 319c551..c789cbe 100644
  install(TARGETS dolphin ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
  
  ##########################################
-@@ -621,7 +624,7 @@ endif()
+@@ -621,13 +624,16 @@ endif()
  
  ########### install files ###############
  
@@ -61,6 +63,15 @@ index 319c551..c789cbe 100644
  
  install( DIRECTORY DESTINATION "${KDE_INSTALL_FULL_DATAROOTDIR}/kglobalaccel" )
  
+ install(
+     CODE "execute_process(COMMAND \"${CMAKE_COMMAND}\" -E create_symlink \"${KDE_INSTALL_FULL_APPDIR}/org.kde.dolphin.desktop\" \"\$ENV{DESTDIR}${KDE_INSTALL_FULL_DATAROOTDIR}/kglobalaccel/org.kde.dolphin.desktop\")"
+ )
++install(
++    CODE "execute_process(COMMAND \"${CMAKE_COMMAND}\" -E create_symlink \"${KDE_INSTALL_FULL_APPDIR}/io.github.zakius.grampus.desktop\" \"\$ENV{DESTDIR}${KDE_INSTALL_FULL_DATAROOTDIR}/kglobalaccel/io.github.zakius.grampus.desktop\")"
++)
+ 
+ install( FILES settings/dolphin_directoryviewpropertysettings.kcfg
+                settings/dolphin_generalsettings.kcfg
 diff --git a/src/dbusinterface.cpp b/src/dbusinterface.cpp
 index 1854449..6589c0b 100644
 --- a/src/dbusinterface.cpp
@@ -174,10 +185,10 @@ index b325491..ac6647a 100644
                  isActiveWindowReply.waitForFinished();
 diff --git a/src/io.github.zakius.grampus.desktop b/src/io.github.zakius.grampus.desktop
 new file mode 100644
-index 0000000..22fc3ff
+index 0000000..8fe0ea9
 --- /dev/null
 +++ b/src/io.github.zakius.grampus.desktop
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,177 @@
 +[Desktop Entry]
 +Name=grampus
 +Exec=grampus %u
@@ -353,6 +364,7 @@ index 0000000..22fc3ff
 +Keywords[zh_CN]=files;file management;file browsing;samba;network shares;文件;文件夹;文件管理;文件浏览;共享;共享文件夹;网络共享;浏览器;访达;查找器;wenjian;wenjianguanli;wenjianjia;wenjianliulan;SMB;liulanqi;fangda;
 +Keywords[zh_TW]=files;file management;file browsing;samba;network shares;Explorer;Finder;檔案總管;檔案管理員;檔案;
 +X-DBUS-ServiceName=io.github.zakius.grampus
++X-KDE-Shortcuts=Meta+E
 +StartupWMClass=grampus
 diff --git a/src/main.cpp b/src/main.cpp
 index 84658e1..20b2393 100644

@@ -71,7 +71,7 @@ Discover and GNOME Software list grampus from this suite. An older `deb ... /deb
 
 The .deb needs the exact Qt version it was built with (Dolphin uses Qt's private API), so it installs only until the distribution moves to a newer Qt, and the next release is built against that.
 
-To make it the file manager, with Meta+E (Dolphin's entry also claims Meta+E, so take it from Dolphin first):
+To make it the file manager, with Meta+E (grampus asks for Meta+E as Dolphin does, but only one of them gets it, so take it from Dolphin):
 
 ```sh
 xdg-mime default io.github.zakius.grampus.desktop inode/directory

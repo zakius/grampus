@@ -26,7 +26,8 @@ DESTDIR=$root cmake --install build > /dev/null
 # Keep only grampus's own files; the rest of the build is Dolphin's.
 cd "$root"
 find . \( -type f -o -type l \) ! -path ./usr/bin/grampus ! -path './usr/lib/*/libgrampusprivate.so.*' \
-    ! -path ./usr/share/applications/io.github.zakius.grampus.desktop -delete
+    ! -path ./usr/share/applications/io.github.zakius.grampus.desktop \
+    ! -path ./usr/share/kglobalaccel/io.github.zakius.grampus.desktop -delete
 find . -mindepth 1 -type d -empty -delete
 install -Dm644 /grampus/build/io.github.zakius.grampus.svg usr/share/icons/hicolor/scalable/apps/io.github.zakius.grampus.svg
 mkdir -p usr/share/metainfo

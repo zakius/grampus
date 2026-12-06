@@ -31,6 +31,7 @@ find %{buildroot} \( -type f -o -type l \) \
     ! -path %{buildroot}%{_bindir}/grampus \
     ! -path '%{buildroot}%{_libdir}/libgrampusprivate.so.*' \
     ! -path %{buildroot}%{_datadir}/applications/io.github.zakius.grampus.desktop \
+    ! -path %{buildroot}%{_datadir}/kglobalaccel/io.github.zakius.grampus.desktop \
     -delete
 find %{buildroot} -mindepth 1 -type d -empty -delete
 install -Dm644 %{SOURCE2} %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/io.github.zakius.grampus.svg
@@ -43,5 +44,6 @@ sed -e 's/@VERSION@/%{version}-%{grampus_build}/' -e "s/@DATE@/$(date -u +%%F)/"
 %{_bindir}/grampus
 %{_libdir}/libgrampusprivate.so.*
 %{_datadir}/applications/io.github.zakius.grampus.desktop
+%{_datadir}/kglobalaccel/io.github.zakius.grampus.desktop
 %{_datadir}/icons/hicolor/scalable/apps/io.github.zakius.grampus.svg
 %{_metainfodir}/io.github.zakius.grampus.metainfo.xml
