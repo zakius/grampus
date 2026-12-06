@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Lets Discover and GNOME Software list grampus. build/rpm.sh and build/deb.sh fill in @VERSION@ and @DATE@. -->
+<component type="desktop-application">
+  <id>io.github.zakius.grampus</id>
+  <name>grampus</name>
+  <summary>KDE's Dolphin file manager with some of Windows Explorer's habits</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-2.0-or-later</project_license>
+  <developer id="io.github.zakius">
+    <name>zakius</name>
+  </developer>
+  <description>
+    <p>grampus is KDE's Dolphin file manager with patches that give it some of Windows Explorer's habits.
+      Context menus open when the right button is released, a right-button drag asks whether to move, copy
+      or link, and the icon view lays out its grid as Windows 7 to 11 or Windows XP do.</p>
+    <p>It installs next to Dolphin as its own app, with its own settings, so Dolphin stays as it is.</p>
+  </description>
+  <launchable type="desktop-id">io.github.zakius.grampus.desktop</launchable>
+  <url type="homepage">https://github.com/zakius/grampus</url>
+  <url type="bugtracker">https://github.com/zakius/grampus/issues</url>
+  <provides>
+    <binary>grampus</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

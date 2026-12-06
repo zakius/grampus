@@ -9,6 +9,7 @@ top=/grampus/work/rpmbuild
 cd "$top"
 dnf download -q --source "dolphin-$version"
 rpm2cpio dolphin-"$version"-*.src.rpm | (cd SOURCES && cpio -idm --quiet)
+cp /grampus/build/io.github.zakius.grampus.metainfo.xml /grampus/build/io.github.zakius.grampus.svg SOURCES/
 
 # Fedora's BuildRequires and patches, leaving out those inside %if blocks (tests).
 fedora=$(awk '/^%if/ { depth++ } /^%endif/ { depth-- } depth == 0 && /^(BuildRequires|Patch[0-9]*):/' SOURCES/dolphin.spec)
