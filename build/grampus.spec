@@ -4,9 +4,12 @@ Name:           grampus
 Version:        %{dolphin_version}
 Release:        %{grampus_build}%{?dist}
 Summary:        KDE's Dolphin file manager with some of Windows Explorer's habits
-License:        GPL-2.0-or-later
+# The icon is Dolphin's, recolored, under its own license.
+License:        GPL-2.0-or-later AND (LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL)
 URL:            https://github.com/zakius/grampus
 Source0:        dolphin-%{version}.tar.xz
+Source1:        io.github.zakius.grampus.metainfo.xml
+Source2:        io.github.zakius.grampus.svg
 @FEDORA@
 @GRAMPUS@
 
@@ -30,9 +33,15 @@ find %{buildroot} \( -type f -o -type l \) \
     ! -path %{buildroot}%{_datadir}/applications/io.github.zakius.grampus.desktop \
     -delete
 find %{buildroot} -mindepth 1 -type d -empty -delete
+install -Dm644 %{SOURCE2} %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/io.github.zakius.grampus.svg
+mkdir -p %{buildroot}%{_metainfodir}
+sed -e 's/@VERSION@/%{version}-%{grampus_build}/' -e "s/@DATE@/$(date -u +%%F)/" %{SOURCE1} \
+    > %{buildroot}%{_metainfodir}/io.github.zakius.grampus.metainfo.xml
 
 %files
-%license LICENSES/GPL-2.0-or-later.txt
+%license LICENSES/GPL-2.0-or-later.txt LICENSES/LGPL-3.0-only.txt
 %{_bindir}/grampus
 %{_libdir}/libgrampusprivate.so.*
 %{_datadir}/applications/io.github.zakius.grampus.desktop
+%{_datadir}/icons/hicolor/scalable/apps/io.github.zakius.grampus.svg
+%{_metainfodir}/io.github.zakius.grampus.metainfo.xml

@@ -3,7 +3,7 @@ From: zakius <2071503+zakius@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 12:47:17 +0100
 Subject: [PATCH] Make grampus its own app next to Dolphin
 
-The program is grampus, its library libgrampusprivate, its desktop entry and D-Bus names io.github.zakius.grampus, its settings grampusrc and its toolbars and shortcuts the grampus kxmlgui component, so it installs and runs next to Dolphin without sharing files or settings.
+The program is grampus, its library libgrampusprivate, its desktop entry, icon and D-Bus names io.github.zakius.grampus, its settings grampusrc and its toolbars and shortcuts the grampus kxmlgui component, so it installs and runs next to Dolphin without sharing files or settings.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
@@ -174,14 +174,14 @@ index b325491..ac6647a 100644
                  isActiveWindowReply.waitForFinished();
 diff --git a/src/io.github.zakius.grampus.desktop b/src/io.github.zakius.grampus.desktop
 new file mode 100644
-index 0000000..2eab0fd
+index 0000000..22fc3ff
 --- /dev/null
 +++ b/src/io.github.zakius.grampus.desktop
 @@ -0,0 +1,176 @@
 +[Desktop Entry]
 +Name=grampus
 +Exec=grampus %u
-+Icon=system-file-manager
++Icon=io.github.zakius.grampus
 +Type=Application
 +X-DocPath=dolphin/index.html
 +Categories=Qt;KDE;System;FileTools;FileManager;

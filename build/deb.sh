@@ -28,12 +28,18 @@ cd "$root"
 find . \( -type f -o -type l \) ! -path ./usr/bin/grampus ! -path './usr/lib/*/libgrampusprivate.so.*' \
     ! -path ./usr/share/applications/io.github.zakius.grampus.desktop -delete
 find . -mindepth 1 -type d -empty -delete
+install -Dm644 /grampus/build/io.github.zakius.grampus.svg usr/share/icons/hicolor/scalable/apps/io.github.zakius.grampus.svg
+mkdir -p usr/share/metainfo
+sed -e "s/@VERSION@/$version-$build/" -e "s/@DATE@/$(date -u +%F)/" /grampus/build/io.github.zakius.grampus.metainfo.xml \
+    > usr/share/metainfo/io.github.zakius.grampus.metainfo.xml
 strip --strip-unneeded usr/bin/grampus usr/lib/*/libgrampusprivate.so.*.*
 mkdir -p usr/share/doc/grampus
 cat > usr/share/doc/grampus/copyright <<COPYRIGHT
 grampus is Dolphin with patches from https://github.com/zakius/grampus.
 Dolphin and the patches are licensed under the GNU General Public License, version 2 or
 later. On Debian systems, the license is in /usr/share/common-licenses/GPL-2.
+The icon is Dolphin's, recolored, licensed under the GNU Lesser General Public License, version 3
+(LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL), in /usr/share/common-licenses/LGPL-3.
 COPYRIGHT
 
 cd "$work"
