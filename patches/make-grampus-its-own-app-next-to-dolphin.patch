@@ -7,6 +7,8 @@ The program is grampus, its library libgrampusprivate, its desktop entry, icon a
 
 Like Dolphin's, the desktop entry asks for Meta+E and is linked into share/kglobalaccel, so the global shortcut lists grampus with Meta+E as its default.
 
+The window, its taskbar entry on X11 and the settings dialog's Interface page show grampus's own grey icon, as the desktop entry does, instead of Dolphin's.
+
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  src/CMakeLists.txt                            |   8 +-
@@ -16,7 +18,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  src/dolphintabwidget.cpp                      |   4 +-
  src/global.cpp                                |   8 +-
  src/io.github.zakius.grampus.desktop          | 177 ++++++++++++++++++
- src/main.cpp                                  |  13 +-
+ src/main.cpp                                  |  15 +-
  .../folders/dolphin_folderspanelsettings.kcfg |   2 +-
  .../dolphin_informationpanelsettings.kcfg     |   2 +-
  .../places/dolphin_placespanelsettings.kcfg   |   2 +-
@@ -28,9 +30,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  src/settings/dolphin_generalsettings.kcfg     |   2 +-
  src/settings/dolphin_iconsmodesettings.kcfg   |   2 +-
  .../dolphin_versioncontrolsettings.kcfg       |   2 +-
+ src/settings/dolphinsettingsdialog.cpp        |   2 +-
  .../interface/folderstabssettingspage.cpp     |   2 +-
  src/settings/viewpropertiesdialog.cpp         |   2 +-
- 21 files changed, 217 insertions(+), 31 deletions(-)
+ 22 files changed, 219 insertions(+), 33 deletions(-)
  create mode 100644 src/io.github.zakius.grampus.desktop
 
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
@@ -367,9 +370,18 @@ index 0000000..8fe0ea9
 +X-KDE-Shortcuts=Meta+E
 +StartupWMClass=grampus
 diff --git a/src/main.cpp b/src/main.cpp
-index 84658e1..20b2393 100644
+index 84658e1..d39474e 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
+@@ -77,7 +77,7 @@ int main(int argc, char **argv)
+     // Open context menus when the right button is released, as on Windows. A right-button
+     // press can then start a drag instead.
+     QGuiApplication::styleHints()->setContextMenuTrigger(Qt::ContextMenuTrigger::Release);
+-    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("org.kde.dolphin"), app.windowIcon()));
++    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("io.github.zakius.grampus"), app.windowIcon()));
+ 
+ #if HAVE_STYLE_MANAGER
+     /**
 @@ -96,13 +96,16 @@ int main(int argc, char **argv)
  
      KLocalizedString::setApplicationDomain(dolphinTranslationDomain);
@@ -551,6 +563,19 @@ index 89eb45b..d52700d 100644
      <group name="VersionControl">
          <entry name="enabledPlugins" type="StringList">
              <label>Enabled plugins</label>
+diff --git a/src/settings/dolphinsettingsdialog.cpp b/src/settings/dolphinsettingsdialog.cpp
+index 6410d96..12277db 100644
+--- a/src/settings/dolphinsettingsdialog.cpp
++++ b/src/settings/dolphinsettingsdialog.cpp
+@@ -44,7 +44,7 @@ DolphinSettingsDialog::DolphinSettingsDialog(const QUrl &url, QWidget *parent, K
+     // Interface
+     InterfaceSettingsPage *interfaceSettingsPage = new InterfaceSettingsPage(this);
+     KPageWidgetItem *interfaceSettingsFrame = addPage(interfaceSettingsPage, i18nc("@title:group Interface settings", "Interface"));
+-    interfaceSettingsFrame->setIcon(QIcon::fromTheme(QStringLiteral("org.kde.dolphin")));
++    interfaceSettingsFrame->setIcon(QIcon::fromTheme(QStringLiteral("io.github.zakius.grampus")));
+     connect(interfaceSettingsPage, &InterfaceSettingsPage::changed, this, &DolphinSettingsDialog::enableApply);
+ 
+     // View
 diff --git a/src/settings/interface/folderstabssettingspage.cpp b/src/settings/interface/folderstabssettingspage.cpp
 index fa1b1b8..1d6cb84 100644
 --- a/src/settings/interface/folderstabssettingspage.cpp
