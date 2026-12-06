@@ -62,10 +62,12 @@ On Ubuntu 26.10 or Debian unstable, whose Dolphin is from the same 26.08 series:
 
 ```sh
 sudo curl -fsSLo /usr/share/keyrings/zakius.gpg https://repo.zakius.xyz/zakius.gpg
-echo "deb [signed-by=/usr/share/keyrings/zakius.gpg] https://repo.zakius.xyz/deb ./" \
+echo "deb [signed-by=/usr/share/keyrings/zakius.gpg] https://repo.zakius.xyz/deb stable main" \
   | sudo tee /etc/apt/sources.list.d/zakius.list
 sudo apt update && sudo apt install grampus
 ```
+
+Discover and GNOME Software list grampus from this suite. An older `deb ... /deb ./` line still installs and updates it, but doesn't show it in them.
 
 The .deb needs the exact Qt version it was built with (Dolphin uses Qt's private API), so it installs only until the distribution moves to a newer Qt, and the next release is built against that.
 
