@@ -18,8 +18,8 @@ version=$(cat UPSTREAM)
 in_container() {
     local image=${2:-grampus-build:45}
     local containerfile=${3:-Containerfile}
-    podman image exists "$image" || podman build -t "$image" -f "build/$containerfile" build
-    podman run --rm --userns=keep-id -v "$PWD:/grampus:Z" -w /grampus \
+    docker image inspect "$image" >/dev/null 2>&1 || docker build -t "$image" -f "build/$containerfile" build
+    docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/grampus:Z" -w /grampus \
         -e HOME=/tmp -e CCACHE_DIR=/grampus/work/ccache "$image" bash -euo pipefail -c "$1"
 }
 
