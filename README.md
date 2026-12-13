@@ -19,7 +19,7 @@ Grampus is the genus of Risso's dolphin, and this is another kind of Dolphin. As
 
 ## Commands
 
-`./grampus` runs everything in a Fedora 45 container (`build/Containerfile`):
+`./grampus` runs everything in a Fedora 45 container (`build/Containerfile`), with Fedora's updates:
 
 | Command | Does |
 |---|---|
@@ -28,7 +28,7 @@ Grampus is the genus of Risso's dolphin, and this is another kind of Dolphin. As
 | `./grampus build` | Compiles `work/src` into `work/build`, to check that it builds. |
 | `./grampus shot <out.png> [width] [folder] [layout] [type]` | Screenshots the built grampus showing a sample folder (`sample`, `probe` or `probe2`, see `tools/shot.sh`) in an icon layout (`Windows`, `WindowsXP` or `Dolphin`), under Xvfb. Text to type selects an item by the start of its name. |
 | `./grampus explorer <out.png> [folder] [select]` | Screenshots Windows 10 Explorer showing the same folder at Medium icons, in the `grampus-win10` VM. |
-| `./grampus rpm` | Builds the `grampus` package from Fedora's `dolphin` source package (`build/grampus.spec`) into `work/rpms`. |
+| `./grampus rpm` | Builds the `grampus` package from Fedora's `dolphin` source package (`build/grampus.spec`) into `work/rpms`, once for each Qt that Fedora 45 has (see [Qt versions](#qt-versions)). |
 | `./grampus deb` | After `rpm`, builds the .deb from the same Dolphin tarball on Ubuntu 26.10 (`build/deb.sh`) into `work/debs`. |
 | `./grampus release` | Runs `rpm` and `deb`, tags the commit, and publishes the packages as a GitHub release and in [repo.zakius.xyz](https://repo.zakius.xyz). |
 
@@ -56,7 +56,7 @@ sudo curl -fsSL -o /etc/yum.repos.d/zakius.repo https://repo.zakius.xyz/zakius.r
 sudo dnf install grampus
 ```
 
-It uses Dolphin's `libdolphinvcs` from Fedora's `dolphin-libs`, so the version control plugins in `dolphin-plugins` work in it. The release counts the commits in this repository (`26.08.3-7.fc45`), so every published change is an upgrade.
+It uses Dolphin's `libdolphinvcs` from Fedora's `dolphin-libs`, so the version control plugins in `dolphin-plugins` work in it. The release counts the commits in this repository and names the Qt it is built with (`26.08.3-18.qt612.fc45`), so every published change is an upgrade.
 
 On Ubuntu 26.10 or Debian unstable, whose Dolphin is from the same 26.08 series:
 
@@ -86,6 +86,18 @@ Apps that ask the file manager to show a file ("Show in folder") use the D-Bus n
 Name=org.freedesktop.FileManager1
 Exec=/usr/bin/grampus --daemon
 ```
+
+## Qt versions
+
+Dolphin uses Qt's private API, so a build of grampus installs only with the Qt it was built with: one for Qt 6.11 keeps dnf from updating Fedora to Qt 6.12. `./grampus rpm` therefore builds an rpm from each set of Fedora repositories in `targets` at the top of `./grampus`, and a release carries one rpm per Qt:
+
+- `fedora`: Fedora 45 as released, with Qt 6.11. Its Dolphin is 26.08.2, and Dolphin 26.08.3 needs a baloo-widgets that came with updates, so this rpm is grampus on Dolphin 26.08.2 (`26.08.2-18.qt611.fc45`, set as `fedora:26.08.2`).
+- `updates`: with Fedora's updates, the newest Qt (`26.08.3-18.qt612.fc45`).
+- `updates-testing`: not built by default. While a Qt update waits in updates-testing ([Bodhi](https://bodhi.fedoraproject.org/updates/?packages=qt6-qtbase)), add it to `targets` and release, so the rpm for the new Qt is in the repository when the update reaches users, and dnf updates Qt and grampus together. Until then, dnf on a system without updates-testing says it can't install the newest grampus and keeps the one it has.
+
+dnf installs the highest version whose Qt is installed or comes in the same update, and the newest Qt's is the highest. Each rpm builds in its own image of `build/Containerfile`, which `./grampus rpm` brings up to its repositories' packages first. Fedora's source package of a Dolphin that updates no longer has comes from [Koji](https://koji.fedoraproject.org/koji/packageinfo?packageID=dolphin).
+
+The rpms use `libdolphinvcs` of whichever Dolphin Fedora has. The version control plugin interface it holds hasn't changed between Dolphin 26.08 and 26.12; check `src/views/versioncontrol/kversioncontrolplugin.h` again when Fedora moves to a newer Dolphin than grampus.
 
 ## Updating Dolphin
 

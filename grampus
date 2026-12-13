@@ -13,14 +13,32 @@ cd "$(dirname "$0")"
 
 version=$(cat UPSTREAM)
 
-# in_container <command> [image] [containerfile]: runs the command in the Fedora build
-# container, or in another image built from build/<containerfile>.
+# The Fedora repositories that ./grampus rpm builds from, one rpm for each, named by the newest
+# repository: fedora (Fedora 45 as released), updates (and fedora) or updates-testing (and both),
+# with :<version> when they need another Dolphin than UPSTREAM (the patches apply to both).
+# Dolphin uses Qt's private API, so an rpm installs only with the Qt it was built with, and dnf
+# takes the rpm for the installed Qt. Fedora 45 as released has Qt 6.11 and Dolphin 26.08.2
+# (Dolphin 26.08.3 needs the baloo-widgets 26.08.3 of updates), updates the newest Qt.
+# While a Qt update waits in updates-testing, add updates-testing, so that its rpm is out by the
+# time the update is.
+targets=(fedora:26.08.2 updates)
+
+# image <target> [refresh]: the image of the Fedora build container for the target (see
+# build/Containerfile), built if missing, or brought up to the repositories' packages if refresh.
+image() {
+    local name=grampus-build:45-$1
+    if [ -n "${2:-}" ] || ! docker image inspect "$name" >/dev/null 2>&1; then
+        echo "Building $name" >&2
+        docker build -q -t "$name" --build-arg TARGET="$1" ${2:+--build-arg REFRESH="$(date +%s)"} \
+            -f build/Containerfile build >&2 || return 1
+    fi
+    echo "$name"
+}
+
+# in_container <image> <command>: runs the command in a container of the image.
 in_container() {
-    local image=${2:-grampus-build:45}
-    local containerfile=${3:-Containerfile}
-    docker image inspect "$image" >/dev/null 2>&1 || docker build -t "$image" -f "build/$containerfile" build
     docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/grampus:Z" -w /grampus \
-        -e HOME=/tmp -e CCACHE_DIR=/grampus/work/ccache "$image" bash -euo pipefail -c "$1"
+        -e HOME=/tmp -e CCACHE_DIR=/grampus/work/ccache "$1" bash -euo pipefail -c "$2"
 }
 
 case "${1:-}" in
@@ -47,13 +65,15 @@ export)
     cat patches/series
     ;;
 build)
-    in_container '
+    img=$(image updates)
+    in_container "$img" '
         cmake -S work/src -B work/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DBUILD_TESTING=OFF -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
         cmake --build work/build'
     ;;
 shot)
-    in_container "tools/shot.sh '$2' '${3:-1000}' '${4:-sample}' '${5:-Windows}' '${6:-}'"
+    img=$(image updates)
+    in_container "$img" "tools/shot.sh '$2' '${3:-1000}' '${4:-sample}' '${5:-Windows}' '${6:-}'"
     ;;
 explorer)
     share=~/grampus-win10/shared
@@ -70,17 +90,25 @@ explorer)
     ;;
 rpm)
     rm -rf work/rpmbuild work/rpms
-    mkdir -p work/rpmbuild/SOURCES work/rpms
-    in_container "build/rpm.sh $version $(git rev-list --count HEAD)"
+    mkdir -p work/rpmbuild work/rpms
+    # Oldest first: of two targets with the same Qt and Dolphin, the later one's rpm is kept.
+    for target in "${targets[@]}"; do
+        repos=${target%%:*}
+        dolphin=$version
+        [ "$repos" = "$target" ] || dolphin=${target#*:}
+        img=$(image "$repos" refresh)
+        in_container "$img" "build/rpm.sh $dolphin $(git rev-list --count HEAD) $repos"
+    done
     ls work/rpms
     ;;
 deb)
-    if [ ! -e "work/rpmbuild/SOURCES/dolphin-$version.tar.xz" ]; then
+    if ! ls work/rpmbuild/*/SOURCES/"dolphin-$version.tar.xz" >/dev/null 2>&1; then
         echo "Run ./grampus rpm first: the deb is built from the same dolphin tarball." >&2
         exit 1
     fi
     rm -rf work/debs
-    in_container "build/deb.sh $version $(git rev-list --count HEAD)" grampus-deb:26.10 Containerfile.deb
+    docker image inspect grampus-deb:26.10 >/dev/null 2>&1 || docker build -t grampus-deb:26.10 -f build/Containerfile.deb build
+    in_container grampus-deb:26.10 "build/deb.sh $version $(git rev-list --count HEAD)"
     ls work/debs
     ;;
 release)
@@ -90,11 +118,14 @@ release)
     fi
     "$0" rpm
     "$0" deb
-    tag=v$(rpm -qp --qf '%{version}-%{release}' work/rpms/grampus-2*.rpm)
+    tag=v$version-$(git rev-list --count HEAD)
+    qts=$(for rpm in work/rpms/grampus-2*.rpm; do
+        rpm -qp --requires "$rpm" | sed -n 's/^libQt6Gui\.so\.6(Qt_\([0-9.]*\)_PRIVATE_API).*/\1/p'
+    done | sort -V | paste -sd, | sed 's/,/, /g')
     git tag "$tag"
     git push -q origin main "$tag"
     gh release create "$tag" --title "$tag" \
-        --notes "Dolphin $version with: $(grep -v '^#' patches/series | sed 's/\.patch$//' | paste -sd, | sed 's/,/, /g')" \
+        --notes "Dolphin $version with: $(grep -v '^#' patches/series | sed 's/\.patch$//' | paste -sd, | sed 's/,/, /g'). Fedora rpms for Qt $qts." \
         work/rpms/grampus-2*.rpm work/debs/grampus_*.deb
     # repo.zakius.xyz picks up the new release.
     gh api repos/zakius/repo/dispatches -f event_type=release

@@ -1,8 +1,12 @@
-# build/rpm.sh defines dolphin_version and grampus_build, and fills in the lines
-# marked @FEDORA@ (Fedora's BuildRequires and patches) and @GRAMPUS@ (patches/series).
+# build/rpm.sh defines dolphin_version, grampus_build and qt (the Qt version built with,
+# 612 for 6.12), and fills in the lines marked @FEDORA@ (Fedora's BuildRequires and patches)
+# and @GRAMPUS@ (patches/series).
 Name:           grampus
 Version:        %{dolphin_version}
-Release:        %{grampus_build}%{?dist}
+# A build needs the Qt it was built with (Dolphin uses Qt's private API). The builds of one
+# commit for each Qt differ in the release, the newest Qt's being the highest, so dnf takes
+# the one for the installed Qt, and the next one with a Qt update.
+Release:        %{grampus_build}.qt%{qt}%{?dist}
 Summary:        KDE's Dolphin file manager with some of Windows Explorer's habits
 # The icon is Dolphin's, recolored, under its own license.
 License:        GPL-2.0-or-later AND (LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL)

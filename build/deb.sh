@@ -12,7 +12,8 @@ root=$work/debian/grampus
 rm -rf "$work"
 mkdir -p "$work" /grampus/work/debs
 cd "$work"
-tar xf "/grampus/work/rpmbuild/SOURCES/dolphin-$version.tar.xz"
+tarballs=(/grampus/work/rpmbuild/*/SOURCES/"dolphin-$version.tar.xz")
+tar xf "${tarballs[0]}"
 cd "dolphin-$version"
 while read -r patch; do
     case $patch in '#'* | '') continue ;; esac
