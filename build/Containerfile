@@ -1,8 +1,36 @@
-FROM registry.fedoraproject.org/fedora:45
-RUN dnf -y install rpm-build dnf-plugins-core git ccache \
+# The Fedora repositories to build from, by the newest one: fedora (Fedora 45 as released),
+# updates (and fedora) or updates-testing (and both). ./grampus builds one image per target.
+# The image is a new root with packages from these only, so that Qt and the libraries
+# grampus links with are the ones a system with these repositories has.
+ARG TARGET=updates
+
+FROM registry.fedoraproject.org/fedora:45 AS root
+ARG TARGET
+RUN case $TARGET in \
+        fedora) repos="fedora" ;; \
+        updates) repos="fedora updates" ;; \
+        updates-testing) repos="fedora updates updates-testing" ;; \
+        *) echo "Unknown target $TARGET" >&2; exit 1 ;; \
+    esac \
+    && for repo in $repos; do opts="$opts --repo=$repo --repo=$repo-source"; done \
+    && dnf -y --installroot=/sysroot --use-host-config --releasever=45 $opts \
+        --setopt=install_weak_deps=False install \
+        fedora-release-container bash coreutils dnf5 dnf5-plugins glibc-minimal-langpack \
+    && echo "$opts" > /sysroot/etc/grampus-repos \
+    && dnf --installroot=/sysroot clean all
+
+# The rest installs inside the new root, where package scriptlets (sysusers) can change it.
+FROM scratch
+COPY --from=root /sysroot /
+RUN dnf -y $(cat /etc/grampus-repos) install rpm-build git ccache cpio curl \
         xorg-x11-server-Xvfb xdotool ImageMagick xwd openbox \
-    && dnf -y builddep dolphin \
+        google-noto-sans-fonts breeze-icon-theme plasma-breeze-qt6 dbus-daemon \
+    && dnf -y $(cat /etc/grampus-repos) builddep dolphin \
     && dnf clean all
-# To look at a build under Xvfb with the usual font, icons and style.
-RUN dnf -y install google-noto-sans-fonts breeze-icon-theme plasma-breeze-qt6 dbus-daemon \
+# ./grampus rpm changes REFRESH to take the repositories' newest packages (a new Qt among them)
+# and a new Dolphin's BuildRequires.
+ARG REFRESH=
+RUN dnf -y $(cat /etc/grampus-repos) upgrade \
+    && dnf -y $(cat /etc/grampus-repos) builddep dolphin \
     && dnf clean all
+CMD ["/bin/bash"]
