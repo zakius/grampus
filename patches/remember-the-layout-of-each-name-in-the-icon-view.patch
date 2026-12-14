@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 14:11:37 +0100
+Subject: [PATCH] Remember the layout of each name in the icon view
+
+Laying out a name for the icon view (HarfBuzz shaping and line breaking)
+took about a third of the time to show a large folder. Clearing the
+filter, refreshing or opening a folder again brings back names laid out
+before, so the text height and elided flag of each name are now kept
+for the current font, label width, line count and layout, and looked up
+instead. Names of links (shown in another font) are laid out each time.
+The cache holds up to 32,768 names (about 3 MB) and is cleared when it
+grows past that or the font, width, lines or layout change.
+
+10,000 files under Xvfb, median / p90 ms to the view's last repaint and
+user-space instructions, before -> after:
+- clear the filter: 95 / 97 -> 57 / 63 ms (frozen 93 -> 56 ms), 1.48 -> 0.80 G
+- open the folder again: 106 -> 63 ms, 1.50 -> 0.86 G
+- open the folder the first time in a session: 209 -> 216 ms (no change
+  beyond noise)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kitemviews/kstandarditemlistwidget.cpp | 27 ++++++++++++++++++++--
+ 1 file changed, 25 insertions(+), 2 deletions(-)
+
+diff --git a/src/kitemviews/kstandarditemlistwidget.cpp b/src/kitemviews/kstandarditemlistwidget.cpp
+index 4db7cde..f13406e 100644
+--- a/src/kitemviews/kstandarditemlistwidget.cpp
++++ b/src/kitemviews/kstandarditemlistwidget.cpp
+@@ -48,6 +48,12 @@ static QString withLineBreaks(const QString &text)
+     return result;
+ }
+ 
++// The text height and elided flag of each name laid out for the icon view, under the font, width,
++// line count and layout of s_nameLayoutsKey. A filter change or a folder opened again brings back
++// names laid out before, and looking them up costs far less than laying them out again.
++static QHash<QString, std::pair<qreal, bool>> s_nameLayouts;
++static QString s_nameLayoutsKey;
++
+ // #define KSTANDARDITEMLISTWIDGET_DEBUG
+ 
+ KStandardItemListWidgetInformant::KStandardItemListWidgetInformant()
+@@ -168,15 +174,29 @@ void KStandardItemListWidgetInformant::calculateIconsLayoutItemSizeHints(QVector
+     QTextOption textOption(Qt::AlignHCenter);
+     textOption.setWrapMode(isWindowsXPStyle() ? QTextOption::WordWrap : QTextOption::WrapAtWordBoundaryOrAnywhere);
+ 
++    const QString nameLayoutsKey =
++        QStringLiteral("%1 %2 %3 %4").arg(normalFont.key()).arg(maxWidth).arg(option.maxTextLines).arg(int(IconsModeSettings::layoutStyle()));
++    if (nameLayoutsKey != s_nameLayoutsKey || s_nameLayouts.size() > 32768) {
++        s_nameLayouts.clear();
++        s_nameLayoutsKey = nameLayoutsKey;
++    }
++
+     for (int index = 0; index < logicalHeightHints.count(); ++index) {
+         if (logicalHeightHints.at(index).first > 0.0) {
+             continue;
+         }
+ 
+         // If the current item is a link, we use the customized link font instead of the normal font.
+-        const QFont &font = itemIsLink(index, view) ? linkFont : normalFont;
++        const bool isLink = itemIsLink(index, view);
++        const QFont &font = isLink ? linkFont : normalFont;
+ 
+-        const QString text = withLineBreaks(itemText(index, view));
++        const QString name = itemText(index, view);
++        const auto known = s_nameLayouts.constFind(name);
++        if (!isLink && known != s_nameLayouts.constEnd()) {
++            logicalHeightHints[index] = std::make_pair(known->first + additionalRolesSpacing + spacingAndIconHeight, known->second);
++            continue;
++        }
++        const QString text = withLineBreaks(name);
+ 
+         // Calculate the number of lines required for wrapping the name
+         qreal textHeight = 0;
+@@ -204,6 +224,9 @@ void KStandardItemListWidgetInformant::calculateIconsLayoutItemSizeHints(QVector
+             // Windows XP makes every row as tall as the longest names.
+             textHeight = option.maxTextLines * QFontMetricsF(font).height();
+         }
++        if (!isLink) {
++            s_nameLayouts.insert(name, std::make_pair(textHeight, isElided));
++        }
+ 
+         // Add one line for each additional information
+         textHeight += additionalRolesSpacing;
