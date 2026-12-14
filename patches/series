@@ -5,3 +5,6 @@ lay-out-the-icon-view-as-windows-explorer-does.patch
 make-grampus-its-own-app-next-to-dolphin.patch
 offer-windows-xp-and-dolphin-icon-layouts-next-to-windows-7-to-11.patch
 unfold-the-current-item-s-name-in-the-windows-xp-layout.patch
+order-the-item-context-menu-in-the-settings.patch
+keep-hide-off-when-restoring-the-context-menu-defaults.patch
+keep-the-built-in-entries-after-download-services.patch

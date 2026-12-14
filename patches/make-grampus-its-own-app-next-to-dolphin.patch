@@ -499,7 +499,7 @@ index e704d3d..d627aa5 100644
          <entry name="DirectorySizeMode" type="Enum">
              <label>How we display the size of directories</label>
 diff --git a/src/settings/dolphin_contextmenusettings.kcfg b/src/settings/dolphin_contextmenusettings.kcfg
-index 6e45d9b..7fb0fcf 100644
+index 595cbfc..a245ffa 100644
 --- a/src/settings/dolphin_contextmenusettings.kcfg
 +++ b/src/settings/dolphin_contextmenusettings.kcfg
 @@ -4,7 +4,7 @@

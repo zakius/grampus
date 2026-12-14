@@ -1,0 +1,137 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 11:59:53 +0100
+Subject: [PATCH] Keep the built-in entries after Download Services
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+After Download Services… installed or removed a service menu, the
+Context Menu page cleared its list and reloaded only the service menus,
+so Delete, 'Copy To' and 'Move To', the built-in actions and the version
+control systems were gone until the dialog was opened again.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../contextmenu/contextmenusettingspage.cpp   | 77 ++++++++++---------
+ .../contextmenu/contextmenusettingspage.h     |  5 ++
+ 2 files changed, 46 insertions(+), 36 deletions(-)
+
+diff --git a/src/settings/contextmenu/contextmenusettingspage.cpp b/src/settings/contextmenu/contextmenusettingspage.cpp
+index 853ed10..4166db2 100644
+--- a/src/settings/contextmenu/contextmenusettingspage.cpp
++++ b/src/settings/contextmenu/contextmenusettingspage.cpp
+@@ -143,7 +143,7 @@ ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionC
+     connect(downloadButton, &NewStuffButton::dialogFinished, this, [this](const auto &changedEntries) {
+         if (!changedEntries.isEmpty()) {
+             m_serviceModel->clear();
+-            loadServices();
++            loadEntries();
+             if (m_orderTree) {
+                 loadOrder(order());
+             }
+@@ -326,41 +326,7 @@ void ContextMenuSettingsPage::restoreDefaults()
+ void ContextMenuSettingsPage::showEvent(QShowEvent *event)
+ {
+     if (!event->spontaneous() && !m_initialized) {
+-        loadServices();
+-
+-        loadVersionControlSystems();
+-
+-        // Add "Show 'Delete' command" as service
+-        KSharedConfig::Ptr globalConfig = KSharedConfig::openConfig(QStringLiteral("kdeglobals"), KConfig::IncludeGlobals);
+-        KConfigGroup configGroup(globalConfig, QStringLiteral("KDE"));
+-        addRow(QStringLiteral("edit-delete"),
+-               i18nc("@option:check", "Delete"),
+-               DeleteService,
+-               configGroup.readEntry("ShowDeleteCommand", ShowDeleteDefault),
+-               i18nc("@item:tooltip", "Built-in dolphin"));
+-
+-        // Add "Show 'Copy To' and 'Move To' commands" as service
+-        addRow(QStringLiteral("edit-copy"),
+-               i18nc("@option:check", "'Copy To' and 'Move To' commands"),
+-               CopyToMoveToService,
+-               ContextMenuSettings::showCopyMoveMenu(),
+-               i18nc("@item:tooltip", "Built-in dolphin"));
+-
+-        if (m_actions) {
+-            // Add other built-in actions
+-            for (const QString &id : m_actionIds) {
+-                const QAction *action = m_actions->action(id);
+-                if (action) {
+-                    addRow(action->icon().name(),
+-                           KLocalizedString::removeAcceleratorMarker(action->text()),
+-                           id,
+-                           entryVisible(id),
+-                           i18nc("@item:tooltip", "Built-in dolphin"));
+-                }
+-            }
+-        }
+-
+-        m_sortModel->sort(Qt::DisplayRole);
++        loadEntries();
+ 
+         if (m_orderTree) {
+             loadOrder(ContextMenuSettings::itemOrder());
+@@ -371,6 +337,45 @@ void ContextMenuSettingsPage::showEvent(QShowEvent *event)
+     SettingsPageBase::showEvent(event);
+ }
+ 
++void ContextMenuSettingsPage::loadEntries()
++{
++    loadServices();
++
++    loadVersionControlSystems();
++
++    // Add "Show 'Delete' command" as service
++    KSharedConfig::Ptr globalConfig = KSharedConfig::openConfig(QStringLiteral("kdeglobals"), KConfig::IncludeGlobals);
++    KConfigGroup configGroup(globalConfig, QStringLiteral("KDE"));
++    addRow(QStringLiteral("edit-delete"),
++           i18nc("@option:check", "Delete"),
++           DeleteService,
++           configGroup.readEntry("ShowDeleteCommand", ShowDeleteDefault),
++           i18nc("@item:tooltip", "Built-in dolphin"));
++
++    // Add "Show 'Copy To' and 'Move To' commands" as service
++    addRow(QStringLiteral("edit-copy"),
++           i18nc("@option:check", "'Copy To' and 'Move To' commands"),
++           CopyToMoveToService,
++           ContextMenuSettings::showCopyMoveMenu(),
++           i18nc("@item:tooltip", "Built-in dolphin"));
++
++    if (m_actions) {
++        // Add other built-in actions
++        for (const QString &id : m_actionIds) {
++            const QAction *action = m_actions->action(id);
++            if (action) {
++                addRow(action->icon().name(),
++                       KLocalizedString::removeAcceleratorMarker(action->text()),
++                       id,
++                       entryVisible(id),
++                       i18nc("@item:tooltip", "Built-in dolphin"));
++            }
++        }
++    }
++
++    m_sortModel->sort(Qt::DisplayRole);
++}
++
+ void ContextMenuSettingsPage::loadServices()
+ {
+     const KConfig config(QStringLiteral("kservicemenurc"), KConfig::NoGlobals);
+diff --git a/src/settings/contextmenu/contextmenusettingspage.h b/src/settings/contextmenu/contextmenusettingspage.h
+index aa92e24..9b189c1 100644
+--- a/src/settings/contextmenu/contextmenusettingspage.h
++++ b/src/settings/contextmenu/contextmenusettingspage.h
+@@ -46,6 +46,11 @@ private Q_SLOTS:
+     void loadServices();
+ 
+ private:
++    /**
++     * Loads the services, the version control systems and the built-in entries.
++     */
++    void loadEntries();
++
+     /**
+      * Loads installed version control systems.
+      */

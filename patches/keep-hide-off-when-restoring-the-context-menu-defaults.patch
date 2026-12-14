@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 11:56:07 +0100
+Subject: [PATCH] Keep Hide off when restoring the context menu defaults
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Restore Defaults on Settings → Context Menu checked every service menu,
+also "Hide", which is off by default, so the menu got a Hide entry.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/settings/contextmenu/contextmenusettingspage.cpp | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/src/settings/contextmenu/contextmenusettingspage.cpp b/src/settings/contextmenu/contextmenusettingspage.cpp
+index 05dfa4d..853ed10 100644
+--- a/src/settings/contextmenu/contextmenusettingspage.cpp
++++ b/src/settings/contextmenu/contextmenusettingspage.cpp
+@@ -312,8 +312,9 @@ void ContextMenuSettingsPage::restoreDefaults()
+         const QModelIndex index = m_serviceModel->index(i, 0);
+         const QString service = m_serviceModel->data(index, ServiceModel::DesktopEntryNameRole).toString();
+ 
+-        const bool checked =
+-            !service.startsWith(VersionControlServicePrefix) && service != QLatin1String(DeleteService) && service != QLatin1String(CopyToMoveToService);
++        // "Hide" is off by default, as loadServices() shows it.
++        const bool checked = !service.startsWith(VersionControlServicePrefix) && service != QLatin1String(DeleteService)
++            && service != QLatin1String(CopyToMoveToService) && service != QLatin1String("hidefileitemaction");
+         m_serviceModel->setData(index, checked ? Qt::Checked : Qt::Unchecked, Qt::CheckStateRole);
+     }
+ 
