@@ -1,0 +1,100 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 14:58:32 +0100
+Subject: [PATCH] Look up the size unit dialect once per event loop turn
+
+With its default dialect, KFormat::formatByteSize reads the user's unit
+dialect from kdeglobals (a QSettings with its file lookups) on every
+call, so measuring a column of 10,000 sizes read the file 10,000 times.
+The dialect KFormat resolves to is now found once per event loop turn,
+by comparing its default output for a sample size with each dialect's,
+and passed to it explicitly. KFormat still reads the setting itself, and
+a changed setting applies from the next turn on. If two dialects print
+the sample alike, the default is passed as before.
+
+10,000 files under Xvfb, median / p90 ms to the view's last repaint and
+user-space instructions, before -> after:
+- open again, details view: 149 -> 102 ms, 1.31 -> 1.09 G
+- open the first time in a session, details view: 332 -> 274 ms
+- switch to details: 194 / 247 -> 103 / 152 ms, 1.92 -> 1.48 G
+- switch to icons: 112 / 118 -> 67 / 73 ms, 1.09 -> 0.87 G
+Most of the time saved was in the kernel (file lookups), which the
+instruction counts don't include.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kitemviews/kfileitemlistwidget.cpp | 40 ++++++++++++++++++++++++--
+ 1 file changed, 38 insertions(+), 2 deletions(-)
+
+diff --git a/src/kitemviews/kfileitemlistwidget.cpp b/src/kitemviews/kfileitemlistwidget.cpp
+index d583e37..c647630 100644
+--- a/src/kitemviews/kfileitemlistwidget.cpp
++++ b/src/kitemviews/kfileitemlistwidget.cpp
+@@ -14,9 +14,13 @@
+ #include <KFormat>
+ #include <KLocalizedString>
+ 
++#include <QCoreApplication>
+ #include <QGraphicsScene>
+ #include <QGraphicsView>
+ #include <QMimeDatabase>
++#include <QTimer>
++
++#include <optional>
+ 
+ KFileItemListWidgetInformant::KFileItemListWidgetInformant()
+     : KStandardItemListWidgetInformant()
+@@ -43,6 +47,38 @@ bool KFileItemListWidgetInformant::itemIsLink(int index, const KItemListView *vi
+     return item.isLink();
+ }
+ 
++// With its default dialect, KFormat reads the user's unit dialect from kdeglobals on every size it
++// formats, so a column of 10,000 sizes read it 10,000 times. The dialect it resolves to is found
++// once per event loop turn instead, by comparing its default output with each dialect's, so a
++// changed setting still applies from the next turn on.
++static KFormat::BinaryUnitDialect binaryUnitDialect(const KFormat &formatter)
++{
++    static std::optional<KFormat::BinaryUnitDialect> resolved;
++    if (resolved) {
++        return *resolved;
++    }
++    const QString sample = formatter.formatByteSize(10000);
++    KFormat::BinaryUnitDialect dialect = KFormat::DefaultBinaryDialect;
++    int matches = 0;
++    for (const auto candidate : {KFormat::IECBinaryDialect, KFormat::JEDECBinaryDialect, KFormat::MetricBinaryDialect}) {
++        if (formatter.formatByteSize(10000, 1, candidate) == sample) {
++            dialect = candidate;
++            ++matches;
++        }
++    }
++    if (matches != 1) {
++        // Dialects that print the sample alike can't be told apart.
++        dialect = KFormat::DefaultBinaryDialect;
++    }
++    if (QCoreApplication::instance()) {
++        resolved = dialect;
++        QTimer::singleShot(0, QCoreApplication::instance(), [] {
++            resolved.reset();
++        });
++    }
++    return dialect;
++}
++
+ QString KFileItemListWidgetInformant::roleText(const QByteArray &role, const QHash<QByteArray, QVariant> &values, ForUsageAs forUsageAs) const
+ {
+     QString text;
+@@ -75,12 +111,12 @@ QString KFileItemListWidgetInformant::roleText(const QByteArray &role, const QHa
+                 } else {
+                     // if we have directory size available
+                     const KIO::filesize_t size = roleValue.value<KIO::filesize_t>();
+-                    text = formatter.formatByteSize(size);
++                    text = formatter.formatByteSize(size, 1, binaryUnitDialect(formatter));
+                 }
+             }
+         } else {
+             const KIO::filesize_t size = roleValue.value<KIO::filesize_t>();
+-            text = formatter.formatByteSize(size);
++            text = formatter.formatByteSize(size, 1, binaryUnitDialect(formatter));
+         }
+     } else if (role == "modificationtime" || role == "creationtime" || role == "accesstime") {
+         bool ok;

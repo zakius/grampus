@@ -10,3 +10,10 @@ keep-hide-off-when-restoring-the-context-menu-defaults.patch
 keep-the-built-in-entries-after-download-services.patch
 make-restore-defaults-reset-the-context-menu-settings.patch
 clear-the-list-of-context-menu-entries-as-a-reset.patch
+skip-the-preview-job-when-no-preview-plugin-is-enabled.patch
+remember-the-layout-of-each-name-in-the-icon-view.patch
+remember-the-width-of-each-text-measured-for-the-column-widths.patch
+look-up-the-size-unit-dialect-once-per-event-loop-turn.patch
+ask-placed-context-menu-plugins-for-their-actions-directly.patch
+give-context-menus-their-accelerators-before-they-open.patch
+keep-new-previews-after-previews-are-turned-back-on.patch

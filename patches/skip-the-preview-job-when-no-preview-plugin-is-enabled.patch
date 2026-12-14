@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 13:41:34 +0100
+Subject: [PATCH] Skip the preview job when no preview plugin is enabled
+
+With no preview plugin enabled ([PreviewSettings] Plugins= empty), the
+view still ran a KIO::PreviewJob over the visible and nearby items. It
+stats each file, finds no plugin for it and fails it, and each failure
+sets model data and repaints the item. The roles are now resolved as with
+previews turned off, and hovering an item starts no preview job for its
+preview sequence. Turning off the last plugin drops the old previews, as
+turning off previews does.
+
+10,000 files under Xvfb, median / p90 ms to the view's last repaint and
+user-space instructions, before -> after:
+- open, icon view: 184 / 240 -> 105 / 213 ms, 1.88 -> 1.51 G
+- open, details view: 273 / 364 -> 215 / 348 ms, 2.39 -> 2.24 G
+- clear the filter: 121 / 122 -> 95 / 95 ms, 1.82 -> 1.48 G
+- filter keystroke: p90 27 -> 15 ms, 105 -> 62 M
+- switch to icons: 499 / 510 -> 219 / 222 ms, 6.23 -> 2.87 G
+- switch to compact: 328 / 340 -> 38 / 39 ms, 1.69 -> 0.59 G
+- switch to details: 377 / 385 -> 362 / 377 ms, 6.43 -> 4.31 G
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kitemviews/kfileitemmodelrolesupdater.cpp | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/src/kitemviews/kfileitemmodelrolesupdater.cpp b/src/kitemviews/kfileitemmodelrolesupdater.cpp
+index 6f86e1b..0690d7f 100644
+--- a/src/kitemviews/kfileitemmodelrolesupdater.cpp
++++ b/src/kitemviews/kfileitemmodelrolesupdater.cpp
+@@ -243,6 +243,8 @@ void KFileItemModelRolesUpdater::setEnabledPlugins(const QStringList &list)
+     if (m_enabledPlugins != list) {
+         m_enabledPlugins = list;
+         if (m_previewShown) {
++            // Without a plugin no preview is made: drop the old ones as when previews are turned off.
++            m_clearPreviews = list.isEmpty();
+             updateAllPreviews();
+         }
+     }
+@@ -351,7 +353,7 @@ void KFileItemModelRolesUpdater::setHoverSequenceState(const QUrl &itemUrl, int
+     m_hoverSequenceItem = item;
+     m_hoverSequenceIndex = seqIdx;
+ 
+-    if (!m_previewShown) {
++    if (!m_previewShown || m_enabledPlugins.isEmpty()) {
+         return;
+     }
+ 
+@@ -916,7 +918,8 @@ void KFileItemModelRolesUpdater::startUpdating()
+     // Start the preview job or the asynchronous resolving of all roles.
+     QList<int> indexes = indexesToResolve();
+ 
+-    if (m_previewShown) {
++    // Without a plugin, a preview job would only stat each file to fail it.
++    if (m_previewShown && !m_enabledPlugins.isEmpty()) {
+         m_pendingPreviewItems.clear();
+         m_pendingPreviewItems.reserve(indexes.count());
+ 
+@@ -1157,7 +1160,7 @@ void KFileItemModelRolesUpdater::updateChangedItems()
+ 
+     std::sort(visibleChangedIndexes.begin(), visibleChangedIndexes.end());
+ 
+-    if (m_previewShown) {
++    if (m_previewShown && !m_enabledPlugins.isEmpty()) {
+         for (int index : std::as_const(visibleChangedIndexes)) {
+             m_pendingPreviewItems.append(m_model->fileItem(index));
+         }

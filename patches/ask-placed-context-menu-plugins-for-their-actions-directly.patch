@@ -1,0 +1,142 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 15:32:08 +0100
+Subject: [PATCH] Ask placed context menu plugins for their actions directly
+
+The context menu order places Compress and Extract on their own. Each
+was added with KFileItemActions::addActionsTo() and every other plugin
+left out, and each such call parsed the metadata of every installed
+kfileitemaction plugin again. Each placed plugin is now asked for its
+actions directly, with the same MIME type, [Show] and "&Actions"
+submenu rules, and the metadata comes from KCoreAddons' cache, which
+reads a plugin's file again only when it changes.
+
+Right-click on a file in a 10k-file folder, interleaved A/B, 6 runs of
+9 menus each: warm menu 33.6 -> 31.3 ms, user instructions per menu
+117 -> 88 M; first menu of a session 65 -> 64 ms. The menus of a
+script, a PDF, a zip and a tar.gz render pixel for pixel alike, also
+with Compress hidden in kservicemenurc.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/dolphincontextmenu.cpp | 72 +++++++++++++++++++++++++++++++-------
+ 1 file changed, 60 insertions(+), 12 deletions(-)
+
+diff --git a/src/dolphincontextmenu.cpp b/src/dolphincontextmenu.cpp
+index 4f832c8..ad1703e 100644
+--- a/src/dolphincontextmenu.cpp
++++ b/src/dolphincontextmenu.cpp
+@@ -18,8 +18,12 @@
+ #include "trash/dolphintrash.h"
+ #include "views/dolphinview.h"
+ 
++#include <KAbstractFileItemActionPlugin>
+ #include <KActionCollection>
++#include <KConfig>
++#include <KConfigGroup>
+ #include <KDesktopFileAction>
++#include <KFileItemActions>
+ #include <KFileItemListProperties>
+ #include <KHamburgerMenu>
+ #include <KIO/EmptyTrashJob>
+@@ -29,12 +33,14 @@
+ #include <KJobWidgets>
+ #include <KLocalizedString>
+ #include <KNewFileMenu>
++#include <KPluginFactory>
+ #include <KPluginMetaData>
+ #include <KStandardAction>
+ 
+ #include <QApplication>
+ #include <QClipboard>
+ #include <QKeyEvent>
++#include <QMimeDatabase>
+ #include <QAction>
+ 
+ DolphinContextMenu::DolphinContextMenu(DolphinMainWindow *parent,
+@@ -249,6 +255,48 @@ void DolphinContextMenu::addOpenParentFolderActions()
+     });
+ }
+ 
++// Adds the actions of a kfileitemaction plugin as KFileItemActions::addActionsTo() does with all
++// other plugins left out, which would parse the metadata of every installed plugin again. The
++// plugin instances are kept as children of the KFileItemActions.
++static void addPluginActions(QMenu *menu, const KPluginMetaData &plugin, KFileItemActions *fileItemActions, const KFileItemListProperties &props, QWidget *parentWidget)
++{
++    QString mimeTypeName = props.mimeType();
++    if (mimeTypeName.isEmpty() && props.isFile()) {
++        mimeTypeName = QStringLiteral("application/octet-stream");
++    }
++    const QMimeType mimeType = QMimeDatabase().mimeTypeForName(mimeTypeName);
++    const QStringList pluginMimeTypes = plugin.mimeTypes();
++    const bool supported = std::any_of(pluginMimeTypes.cbegin(), pluginMimeTypes.cend(), [&mimeType](const QString &name) {
++        return mimeType.inherits(name);
++    });
++    if (!supported) {
++        return;
++    }
++    const KConfig serviceMenuConfig(QStringLiteral("kservicemenurc"), KConfig::NoGlobals);
++    if (!serviceMenuConfig.group(QStringLiteral("Show")).readEntry(plugin.pluginId(), true)) {
++        return;
++    }
++
++    auto *instance = fileItemActions->findChild<KAbstractFileItemActionPlugin *>(plugin.pluginId(), Qt::FindDirectChildrenOnly);
++    if (!instance) {
++        instance = KPluginFactory::instantiatePlugin<KAbstractFileItemActionPlugin>(plugin, fileItemActions).plugin;
++        if (!instance) {
++            return;
++        }
++        instance->setObjectName(plugin.pluginId());
++        QObject::connect(instance, &KAbstractFileItemActionPlugin::error, fileItemActions, &KFileItemActions::error);
++    }
++
++    const QList<QAction *> actions = instance->actions(props, parentWidget);
++    if (plugin.value(QStringLiteral("X-KDE-Show-In-Submenu"), false) && actions.size() > 4) {
++        QMenu *actionsMenu = menu->addMenu(QIcon::fromTheme(QStringLiteral("view-more-symbolic")), i18ndc("kio6", "@title:menu", "&Actions"));
++        actionsMenu->menuAction()->setObjectName(QStringLiteral("actions_submenu"));
++        actionsMenu->addActions(actions);
++    } else {
++        menu->addActions(actions);
++    }
++}
++
+ void DolphinContextMenu::addItemContextMenu()
+ {
+     Q_ASSERT(!m_fileInfo.isNull());
+@@ -271,24 +319,24 @@ void DolphinContextMenu::addItemContextMenu()
+     }
+ 
+     // Adds a plugin or service menu action that the order places on its own. KFileItemActions can
+-    // only leave entries out, so a plugin comes with all other plugins left out, and a service menu
++    // only leave entries out, so a plugin is asked for its actions directly, and a service menu
+     // action is taken from a menu of all of them.
+-    QStringList pluginIds;
++    QList<KPluginMetaData> plugins;
++    bool pluginsLoaded = false;
+     QMenu serviceMenus;
+     QList<QAction *> serviceActions;
+     bool servicesLoaded = false;
+     auto addServiceEntry = [&](const QString &id) {
+-        if (pluginIds.isEmpty()) {
+-            const QList<KPluginMetaData> plugins = KPluginMetaData::findPlugins(QStringLiteral("kf6/kfileitemaction"));
+-            for (const KPluginMetaData &plugin : plugins) {
+-                pluginIds << plugin.pluginId();
+-            }
++        if (!pluginsLoaded) {
++            // Cached by KCoreAddons, which reads a plugin's metadata again only when its file changes.
++            plugins = KPluginMetaData::findPlugins(QStringLiteral("kf6/kfileitemaction"), {}, KPluginMetaData::CacheMetaData);
++            pluginsLoaded = true;
+         }
+-        if (pluginIds.contains(id)) {
+-            QStringList otherPlugins = pluginIds;
+-            otherPlugins.removeOne(id);
+-            m_fileItemActions->addActionsTo(this, KFileItemActions::MenuActionSource::Plugins, {}, otherPlugins);
+-            return;
++        for (const KPluginMetaData &plugin : std::as_const(plugins)) {
++            if (plugin.pluginId() == id) {
++                addPluginActions(this, plugin, m_fileItemActions, selectedItemsProps, m_mainWindow);
++                return;
++            }
+         }
+         if (!servicesLoaded) {
+             m_fileItemActions->addActionsTo(&serviceMenus, KFileItemActions::MenuActionSource::Services);

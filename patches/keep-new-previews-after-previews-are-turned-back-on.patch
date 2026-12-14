@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 16:51:53 +0100
+Subject: [PATCH] Keep new previews after previews are turned back on
+
+Turning previews off marks the old ones to be cleared, and only the end
+of the next full role resolution unmarks them. In an empty folder no
+resolution runs, so the mark stayed. After turning previews back on,
+each preview made was erased as soon as it was set, until a later
+resolution finished. Turning previews on now drops the mark.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kitemviews/kfileitemmodelrolesupdater.cpp | 5 ++---
+ 1 file changed, 2 insertions(+), 3 deletions(-)
+
+diff --git a/src/kitemviews/kfileitemmodelrolesupdater.cpp b/src/kitemviews/kfileitemmodelrolesupdater.cpp
+index 0690d7f..034c686 100644
+--- a/src/kitemviews/kfileitemmodelrolesupdater.cpp
++++ b/src/kitemviews/kfileitemmodelrolesupdater.cpp
+@@ -211,9 +211,8 @@ void KFileItemModelRolesUpdater::setPreviewsShown(bool show)
+     }
+ 
+     m_previewShown = show;
+-    if (!show) {
+-        m_clearPreviews = true;
+-    }
++    // A clear still pending from turning previews off would wipe the new ones.
++    m_clearPreviews = !show;
+ 
+     updateAllPreviews();
+ }

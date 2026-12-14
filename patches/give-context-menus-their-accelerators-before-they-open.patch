@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 16:05:16 +0100
+Subject: [PATCH] Give context menus their accelerators before they open
+
+KXmlGui's accelerator check runs 20 ms after a widget is added to the
+main window. For a context menu that was 20 ms after it opened: it gave
+the entries their & accelerators, then laid the menu out and painted it
+again. Doing it right before the menu is shown makes the first paint the
+last. Like the check, it is skipped when [Development]
+AutoCheckAccelerators is off.
+
+Right-click in a 10k-file folder, interleaved A/B, 6 runs of 9 menus:
+last menu repaint on a file 31.3 -> 12.8 ms (p90 35 -> 19), on the
+empty area 31.7 -> 12.2 ms, first menu of a session 63 -> 51 ms; user
+instructions per menu 88 -> 82 M. With accelerators always underlined,
+the menus of a script, a PDF, a zip and a tar.gz render pixel for pixel
+alike after it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/dolphinmainwindow.cpp | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/dolphinmainwindow.cpp b/src/dolphinmainwindow.cpp
+index af76c8d..decd92a 100644
+--- a/src/dolphinmainwindow.cpp
++++ b/src/dolphinmainwindow.cpp
+@@ -39,6 +39,7 @@
+ #include "views/draganddrophelper.h"
+ #include "views/viewproperties.h"
+ 
++#include <KAcceleratorManager>
+ #include <KActionCollection>
+ #include <KActionMenu>
+ #include <KAuthorized>
+@@ -1523,6 +1524,11 @@ void DolphinMainWindow::slotWriteStateChanged(bool isFolderWritable)
+ void DolphinMainWindow::openContextMenu(const QPoint &pos, const KFileItem &item, const KFileItemList &selectedItems, const QUrl &url)
+ {
+     QPointer<DolphinContextMenu> contextMenu = new DolphinContextMenu(this, item, selectedItems, url, m_fileItemActions);
++    // KXmlGui's accelerator check would give the entries their & accelerators 20 ms after the menu
++    // opens, and lay it out and paint it again.
++    if (KSharedConfig::openConfig()->group(QStringLiteral("Development")).readEntry("AutoCheckAccelerators", true)) {
++        KAcceleratorManager::manage(contextMenu);
++    }
+     contextMenu->exec(pos);
+     delete contextMenu;
+ }
