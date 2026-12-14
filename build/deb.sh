@@ -1,7 +1,7 @@
 #!/bin/bash
 # Usage (in the deb build container, through ./grampus deb): build/deb.sh <dolphin version> <build number>
-# Builds the grampus .deb from the dolphin tarball that ./grampus rpm takes from Fedora's
-# source package, with patches/series. Like the rpm, it holds only grampus's own files and
+# Builds the grampus .deb from the dolphin tarball of Fedora's source package, which ./grampus deb
+# downloads, with patches/series. Like the rpm, it holds only grampus's own files and
 # uses Dolphin's libdolphinvcs from the distribution.
 set -euo pipefail
 version=$1
@@ -12,8 +12,7 @@ root=$work/debian/grampus
 rm -rf "$work"
 mkdir -p "$work" /grampus/work/debs
 cd "$work"
-tarballs=(/grampus/work/rpmbuild/*/SOURCES/"dolphin-$version.tar.xz")
-tar xf "${tarballs[0]}"
+tar xf "/grampus/work/dolphin-$version.tar.xz"
 cd "dolphin-$version"
 while read -r patch; do
     case $patch in '#'* | '') continue ;; esac

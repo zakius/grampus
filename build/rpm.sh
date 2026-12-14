@@ -42,4 +42,4 @@ awk -v fedora="$fedora" -v grampus="$grampus" '
 qt=$(rpm -q --qf '%{version}' qt6-qtbase-devel | cut -d. -f1-2 | tr -d .)
 rpmbuild -bb --define "_topdir $top" --define "dolphin_version $version" \
     --define "grampus_build $build" --define "qt $qt" grampus.spec
-cp RPMS/*/*.rpm /grampus/work/rpms/
+cp RPMS/*/*.rpm "/grampus/work/rpms/$target/"
