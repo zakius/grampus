@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 14:35:49 +0100
+Subject: [PATCH] Remember the width of each text measured for the column
+ widths
+
+To size the details view's columns, the view measured the name, size
+and date of every item (HarfBuzz shaping each text), also when switching
+to another view mode. Sizes and dates repeat across items, and names
+come back when a folder is opened again, so the width of each text is
+now kept for the current font and looked up. Texts in the link font are
+measured each time. The cache holds up to 32,768 texts and is cleared
+when it grows past that or the font changes.
+
+10,000 files under Xvfb, median / p90 ms to the view's last repaint and
+user-space instructions, before -> after:
+- open again, details view: 216 -> 149 ms, 2.24 -> 1.31 G
+- open the first time in a session, details view: 363 -> 330 ms
+- switch to details: 360 / 377 -> 198 / 246 ms, 4.31 -> 1.92 G
+- switch to icons: 177 / 178 -> 111 / 115 ms, 2.10 -> 1.09 G
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/kitemviews/kstandarditemlistwidget.cpp | 23 ++++++++++++++++++++--
+ 1 file changed, 21 insertions(+), 2 deletions(-)
+
+diff --git a/src/kitemviews/kstandarditemlistwidget.cpp b/src/kitemviews/kstandarditemlistwidget.cpp
+index f13406e..2140351 100644
+--- a/src/kitemviews/kstandarditemlistwidget.cpp
++++ b/src/kitemviews/kstandarditemlistwidget.cpp
+@@ -54,6 +54,24 @@ static QString withLineBreaks(const QString &text)
+ static QHash<QString, std::pair<qreal, bool>> s_nameLayouts;
+ static QString s_nameLayoutsKey;
+ 
++// The width of each text measured for the details view's columns in s_textWidthsFont. Names, sizes
++// and dates repeat across items and come back when a folder is opened again.
++static QHash<QString, int> s_textWidths;
++static QFont s_textWidthsFont;
++
++static int textWidth(const QString &text, const QFont &font, const QFontMetrics &fontMetrics)
++{
++    if (font != s_textWidthsFont || s_textWidths.size() > 32768) {
++        s_textWidths.clear();
++        s_textWidthsFont = font;
++    }
++    auto known = s_textWidths.constFind(text);
++    if (known == s_textWidths.constEnd()) {
++        known = s_textWidths.insert(text, fontMetrics.horizontalAdvance(text));
++    }
++    return *known;
++}
++
+ // #define KSTANDARDITEMLISTWIDGET_DEBUG
+ 
+ KStandardItemListWidgetInformant::KStandardItemListWidgetInformant()
+@@ -101,9 +119,10 @@ qreal KStandardItemListWidgetInformant::preferredRoleColumnWidth(const QByteArra
+         width += KStandardItemListWidget::preferredRatingSize(option).width();
+     } else {
+         // If current item is a link, we use the customized link font metrics instead of the normal font metrics.
+-        const QFontMetrics &fontMetrics = itemIsLink(index, view) ? linkFontMetrics : normalFontMetrics;
++        const bool isLink = itemIsLink(index, view);
++        const QFontMetrics &fontMetrics = isLink ? linkFontMetrics : normalFontMetrics;
+ 
+-        width += fontMetrics.horizontalAdvance(text);
++        width += isLink ? fontMetrics.horizontalAdvance(text) : textWidth(text, option.font, fontMetrics);
+ 
+         if (role == "text") {
+             if (view->supportsItemExpanding()) {

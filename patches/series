@@ -12,3 +12,4 @@ make-restore-defaults-reset-the-context-menu-settings.patch
 clear-the-list-of-context-menu-entries-as-a-reset.patch
 skip-the-preview-job-when-no-preview-plugin-is-enabled.patch
 remember-the-layout-of-each-name-in-the-icon-view.patch
+remember-the-width-of-each-text-measured-for-the-column-widths.patch
