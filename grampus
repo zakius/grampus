@@ -122,8 +122,9 @@ release)
     qts=$(for rpm in work/rpms/grampus-2*.rpm; do
         rpm -qp --requires "$rpm" | sed -n 's/^libQt6Gui\.so\.6(Qt_\([0-9.]*\)_PRIVATE_API).*/\1/p'
     done | sort -V | paste -sd, | sed 's/,/, /g')
-    git tag "$tag"
-    git push -q origin main "$tag"
+    # The tag goes up without a local tag first: a fetch elsewhere with fetch.pruneTags deletes a
+    # local tag that isn't on the remote yet, and a push that lost its tag midway fails.
+    git push -q origin main "HEAD:refs/tags/$tag"
     gh release create "$tag" --title "$tag" \
         --notes "Dolphin $version with: $(grep -v '^#' patches/series | sed 's/\.patch$//' | paste -sd, | sed 's/,/, /g'). Fedora rpms for Qt $qts." \
         work/rpms/grampus-2*.rpm work/debs/grampus_*.deb
