@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 12:35:19 +0100
+Subject: [PATCH] Make Restore Defaults reset the context menu settings
+
+Restore Defaults restores every page of the settings, but the Context
+Menu page only loaded its entries when it was first shown, and OK saved
+nothing from a page that wasn't loaded. Restoring the defaults from
+another page kept the saved context menu settings. It also didn't enable
+Apply, so the restored defaults could only be saved with OK.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../contextmenu/contextmenusettingspage.cpp   | 28 +++++++++++++------
+ .../contextmenu/contextmenusettingspage.h     |  5 ++++
+ 2 files changed, 25 insertions(+), 8 deletions(-)
+
+diff --git a/src/settings/contextmenu/contextmenusettingspage.cpp b/src/settings/contextmenu/contextmenusettingspage.cpp
+index fd53886..aa38295 100644
+--- a/src/settings/contextmenu/contextmenusettingspage.cpp
++++ b/src/settings/contextmenu/contextmenusettingspage.cpp
+@@ -300,6 +300,9 @@ void ContextMenuSettingsPage::applySettings()
+ 
+ void ContextMenuSettingsPage::restoreDefaults()
+ {
++    // The dialog restores the defaults of every page, also of this one when it wasn't opened.
++    initialize();
++
+     for (int i = 0; i < m_serviceModel->rowCount(); ++i) {
+         const QModelIndex index = m_serviceModel->index(i, 0);
+         const QString service = m_serviceModel->data(index, ServiceModel::DesktopEntryNameRole).toString();
+@@ -313,22 +316,31 @@ void ContextMenuSettingsPage::restoreDefaults()
+     if (m_orderTree) {
+         loadOrder(ContextMenuSettings::self()->findItem(QStringLiteral("ItemOrder"))->getDefault().toStringList());
+     }
++    Q_EMIT changed();
+ }
+ 
+ void ContextMenuSettingsPage::showEvent(QShowEvent *event)
+ {
+-    if (!event->spontaneous() && !m_initialized) {
+-        loadEntries();
+-
+-        if (m_orderTree) {
+-            loadOrder(ContextMenuSettings::itemOrder());
+-        }
+-
+-        m_initialized = true;
++    if (!event->spontaneous()) {
++        initialize();
+     }
+     SettingsPageBase::showEvent(event);
+ }
+ 
++void ContextMenuSettingsPage::initialize()
++{
++    if (m_initialized) {
++        return;
++    }
++    loadEntries();
++
++    if (m_orderTree) {
++        loadOrder(ContextMenuSettings::itemOrder());
++    }
++
++    m_initialized = true;
++}
++
+ void ContextMenuSettingsPage::loadEntries()
+ {
+     loadServices();
+diff --git a/src/settings/contextmenu/contextmenusettingspage.h b/src/settings/contextmenu/contextmenusettingspage.h
+index 6fe28f8..bf2e3e9 100644
+--- a/src/settings/contextmenu/contextmenusettingspage.h
++++ b/src/settings/contextmenu/contextmenusettingspage.h
+@@ -46,6 +46,11 @@ private Q_SLOTS:
+     void loadServices();
+ 
+ private:
++    /**
++     * Loads the settings into the page, the first time that it is called.
++     */
++    void initialize();
++
+     /**
+      * Loads the services, the version control systems and the built-in entries.
+      */

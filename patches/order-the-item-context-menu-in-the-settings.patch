@@ -15,12 +15,12 @@ grampus's order.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- .../contextmenu/contextmenusettingspage.cpp   | 312 +++++++++++++++++-
+ .../contextmenu/contextmenusettingspage.cpp   | 318 +++++++++++++++++-
  .../contextmenu/contextmenusettingspage.h     |  29 ++
- 2 files changed, 340 insertions(+), 1 deletion(-)
+ 2 files changed, 346 insertions(+), 1 deletion(-)
 
 diff --git a/src/settings/contextmenu/contextmenusettingspage.cpp b/src/settings/contextmenu/contextmenusettingspage.cpp
-index 9c29e77..05dfa4d 100644
+index 9c29e77..d77c289 100644
 --- a/src/settings/contextmenu/contextmenusettingspage.cpp
 +++ b/src/settings/contextmenu/contextmenusettingspage.cpp
 @@ -34,6 +34,11 @@
@@ -95,7 +95,7 @@ index 9c29e77..05dfa4d 100644
  }
  
  ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionCollection *actions, const QStringList &actionIds)
-@@ -52,8 +110,24 @@ ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionC
+@@ -52,8 +110,26 @@ ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionC
      , m_enabledVcsPlugins()
      , m_actions(actions)
      , m_actionIds(actionIds)
@@ -108,6 +108,8 @@ index 9c29e77..05dfa4d 100644
 +    auto *tabWidget = new QTabWidget(this);
 +    tabWidget->setDocumentMode(true);
 +    tabWidget->tabBar()->setExpanding(true);
++    // Without the Order tab, the page is only the list of entries.
++    tabWidget->setTabBarAutoHide(true);
 +    pageLayout->addWidget(tabWidget);
 +
 +    auto *entriesTab = new QWidget(tabWidget);
@@ -121,7 +123,7 @@ index 9c29e77..05dfa4d 100644
  
      auto *searchLayout = new QHBoxLayout();
      m_searchLineEdit = new QLineEdit(this);
-@@ -70,6 +144,9 @@ ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionC
+@@ -70,6 +146,9 @@ ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionC
          if (!changedEntries.isEmpty()) {
              m_serviceModel->clear();
              loadServices();
@@ -131,25 +133,15 @@ index 9c29e77..05dfa4d 100644
          }
      });
      searchLayout->addWidget(downloadButton);
-@@ -206,6 +283,27 @@ void ContextMenuSettingsPage::applySettings()
+@@ -206,6 +285,17 @@ void ContextMenuSettingsPage::applySettings()
          VersionControlSettings::setEnabledPlugins(enabledPlugins);
          VersionControlSettings::self()->save();
      }
 +
 +    if (m_orderTree) {
-+        // The list leaves out entries that are unknown here, such as Ark's when it isn't
-+        // installed, so the default order shows without them. Keep following the default then.
++        // The default order isn't saved, so that it follows grampus's default.
 +        KConfigSkeletonItem *orderItem = ContextMenuSettings::self()->findItem(QStringLiteral("ItemOrder"));
-+        QStringList defaultOrder;
-+        const QStringList defaultEntries = orderItem->getDefault().toStringList();
-+        for (const QString &entry : defaultEntries) {
-+            QTreeWidgetItem *item = createOrderItem(entry);
-+            if (item) {
-+                defaultOrder << entry;
-+                delete item;
-+            }
-+        }
-+        if (order() == defaultOrder) {
++        if (order() == orderItem->getDefault().toStringList()) {
 +            orderItem->setDefault();
 +        } else {
 +            ContextMenuSettings::setItemOrder(order());
@@ -159,7 +151,7 @@ index 9c29e77..05dfa4d 100644
  }
  
  void ContextMenuSettingsPage::restoreDefaults()
-@@ -218,6 +316,10 @@ void ContextMenuSettingsPage::restoreDefaults()
+@@ -218,6 +308,10 @@ void ContextMenuSettingsPage::restoreDefaults()
              !service.startsWith(VersionControlServicePrefix) && service != QLatin1String(DeleteService) && service != QLatin1String(CopyToMoveToService);
          m_serviceModel->setData(index, checked ? Qt::Checked : Qt::Unchecked, Qt::CheckStateRole);
      }
@@ -170,7 +162,7 @@ index 9c29e77..05dfa4d 100644
  }
  
  void ContextMenuSettingsPage::showEvent(QShowEvent *event)
-@@ -259,6 +361,10 @@ void ContextMenuSettingsPage::showEvent(QShowEvent *event)
+@@ -259,6 +353,10 @@ void ContextMenuSettingsPage::showEvent(QShowEvent *event)
  
          m_sortModel->sort(Qt::DisplayRole);
  
@@ -181,7 +173,7 @@ index 9c29e77..05dfa4d 100644
          m_initialized = true;
      }
      SettingsPageBase::showEvent(event);
-@@ -348,4 +454,208 @@ void ContextMenuSettingsPage::addRow(const QString &icon, const QString &text, c
+@@ -348,4 +446,222 @@ void ContextMenuSettingsPage::addRow(const QString &icon, const QString &text, c
      m_serviceModel->setData(index, fileName, Qt::ToolTipRole);
  }
  
@@ -262,11 +254,16 @@ index 9c29e77..05dfa4d 100644
 +    m_servicesItem = nullptr;
 +    for (const QString &entry : order) {
 +        QTreeWidgetItem *item = createOrderItem(entry);
-+        if (item) {
-+            m_orderTree->addTopLevelItem(item);
-+            if (entry == QLatin1String(ServicesEntry)) {
-+                m_servicesItem = item;
-+            }
++        const bool known = item;
++        if (!known) {
++            item = new QTreeWidgetItem();
++            item->setData(0, EntryRole, entry);
++        }
++        m_orderTree->addTopLevelItem(item);
++        // An entry unknown here, such as Ark's when it isn't installed, keeps its place without showing.
++        item->setHidden(!known);
++        if (entry == QLatin1String(ServicesEntry)) {
++            m_servicesItem = item;
 +        }
 +    }
 +    if (!m_servicesItem) {
@@ -337,6 +334,10 @@ index 9c29e77..05dfa4d 100644
 +    } else if (entry == QLatin1String(DeleteService)) {
 +        item->setText(0, i18nc("@item:inlistbox", "Move to Trash or Delete"));
 +        icon = QStringLiteral("edit-delete");
++    } else if (entry == QLatin1String("edit_paste")) {
++        // The action's text names what the clipboard holds.
++        item->setText(0, i18nc("@action:inmenu", "Paste"));
++        icon = QStringLiteral("edit-paste");
 +    } else if (const QAction *action = m_actions->action(entry)) {
 +        item->setText(0, KLocalizedString::removeAcceleratorMarker(action->text()));
 +        item->setData(0, ServiceEntryRole, entry == QLatin1String(OpenTerminalEntry));
@@ -371,17 +372,22 @@ index 9c29e77..05dfa4d 100644
 +        m_orderTree->insertTopLevelItem(index, item);
 +    } else {
 +        const int index = m_orderTree->indexOfTopLevelItem(item);
-+        if (index + step < 0 || index + step >= m_orderTree->topLevelItemCount()) {
++        // Past the entries that don't show, to the next one that does
++        int target = index + step;
++        while (target >= 0 && target < m_orderTree->topLevelItemCount() && m_orderTree->topLevelItem(target)->isHidden()) {
++            target += step;
++        }
++        if (target < 0 || target >= m_orderTree->topLevelItemCount()) {
 +            return;
 +        }
-+        const bool intoServices = m_orderTree->topLevelItem(index + step) == m_servicesItem && item->data(0, ServiceEntryRole).toBool();
++        const bool intoServices = m_orderTree->topLevelItem(target) == m_servicesItem && item->data(0, ServiceEntryRole).toBool();
 +        m_orderTree->takeTopLevelItem(index);
 +        if (intoServices) {
 +            // A service menu action or plugin joins the group on its way past it.
 +            m_servicesItem->addChild(item);
 +            m_servicesItem->sortChildren(0, Qt::AscendingOrder);
 +        } else {
-+            m_orderTree->insertTopLevelItem(index + step, item);
++            m_orderTree->insertTopLevelItem(target, item);
 +        }
 +    }
 +    m_orderTree->expandAll();
@@ -391,7 +397,7 @@ index 9c29e77..05dfa4d 100644
 +
  #include "moc_contextmenusettingspage.cpp"
 diff --git a/src/settings/contextmenu/contextmenusettingspage.h b/src/settings/contextmenu/contextmenusettingspage.h
-index 2cf571b..aa92e24 100644
+index 2cf571b..9a58ef0 100644
 --- a/src/settings/contextmenu/contextmenusettingspage.h
 +++ b/src/settings/contextmenu/contextmenusettingspage.h
 @@ -16,6 +16,8 @@ class QListView;
@@ -418,7 +424,7 @@ index 2cf571b..aa92e24 100644
 +    void loadOrder(const QStringList &order);
 +
 +    /**
-+     * Returns the order that the order list shows.
++     * Returns the order of the order list, also of the entries that it doesn't show.
 +     */
 +    QStringList order() const;
 +

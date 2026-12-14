@@ -15,10 +15,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 3 insertions(+), 2 deletions(-)
 
 diff --git a/src/settings/contextmenu/contextmenusettingspage.cpp b/src/settings/contextmenu/contextmenusettingspage.cpp
-index 05dfa4d..853ed10 100644
+index d77c289..6a50c21 100644
 --- a/src/settings/contextmenu/contextmenusettingspage.cpp
 +++ b/src/settings/contextmenu/contextmenusettingspage.cpp
-@@ -312,8 +312,9 @@ void ContextMenuSettingsPage::restoreDefaults()
+@@ -304,8 +304,9 @@ void ContextMenuSettingsPage::restoreDefaults()
          const QModelIndex index = m_serviceModel->index(i, 0);
          const QString service = m_serviceModel->data(index, ServiceModel::DesktopEntryNameRole).toString();
  

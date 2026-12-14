@@ -8,3 +8,5 @@ unfold-the-current-item-s-name-in-the-windows-xp-layout.patch
 order-the-item-context-menu-in-the-settings.patch
 keep-hide-off-when-restoring-the-context-menu-defaults.patch
 keep-the-built-in-entries-after-download-services.patch
+make-restore-defaults-reset-the-context-menu-settings.patch
+clear-the-list-of-context-menu-entries-as-a-reset.patch

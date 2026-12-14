@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 12:35:27 +0100
+Subject: [PATCH] Clear the list of context menu entries as a reset
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+ServiceModel::clear() announced the removal of one row more than the
+list had, which Qt's debug builds stop at with an assertion. Download
+Services… clears the list when it installed or removed a service menu.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/settings/servicemodel.cpp | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/settings/servicemodel.cpp b/src/settings/servicemodel.cpp
+index 3ef7b25..5d6854f 100644
+--- a/src/settings/servicemodel.cpp
++++ b/src/settings/servicemodel.cpp
+@@ -99,9 +99,9 @@ int ServiceModel::rowCount(const QModelIndex &parent) const
+ 
+ void ServiceModel::clear()
+ {
+-    beginRemoveRows(QModelIndex(), 0, m_items.count());
++    beginResetModel();
+     m_items.clear();
+-    endRemoveRows();
++    endResetModel();
+ }
+ 
+ Qt::ItemFlags ServiceModel::flags(const QModelIndex &index) const

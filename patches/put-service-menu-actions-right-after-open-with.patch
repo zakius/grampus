@@ -14,13 +14,13 @@ its place; the others stay together where "_services" is.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- src/dolphincontextmenu.cpp                    | 249 ++++++++++--------
+ src/dolphincontextmenu.cpp                    | 251 ++++++++++--------
  src/dolphincontextmenu.h                      |  13 +-
  src/settings/dolphin_contextmenusettings.kcfg |   7 +
- 3 files changed, 157 insertions(+), 112 deletions(-)
+ 3 files changed, 159 insertions(+), 112 deletions(-)
 
 diff --git a/src/dolphincontextmenu.cpp b/src/dolphincontextmenu.cpp
-index b9b6edd..4d07481 100644
+index b9b6edd..4f832c8 100644
 --- a/src/dolphincontextmenu.cpp
 +++ b/src/dolphincontextmenu.cpp
 @@ -19,6 +19,7 @@
@@ -73,7 +73,7 @@ index b9b6edd..4d07481 100644
  }
  
  void DolphinContextMenu::addOpenParentFolderActions()
-@@ -267,74 +253,148 @@ void DolphinContextMenu::addItemContextMenu()
+@@ -267,74 +253,150 @@ void DolphinContextMenu::addItemContextMenu()
  {
      Q_ASSERT(!m_fileInfo.isNull());
  
@@ -200,9 +200,11 @@ index b9b6edd..4d07481 100644
 +                addAction(collection->action(QStringLiteral("open_in_split_view")));
 +            }
 +        } else if (entry == QLatin1String("_open_with")) {
++            const qsizetype count = actions().count();
 +            addOpenWithActions();
-+            // The order has the separators, so leave out the one that "Open With" ends with.
-+            if (!actions().isEmpty() && actions().last()->isSeparator()) {
++            // The order has the separators, so leave out the one that "Open With" ends with. It adds
++            // nothing for remote folders, and then the separator is one of the order's.
++            if (actions().count() > count && actions().last()->isSeparator()) {
 +                removeAction(actions().last());
 +            }
 +        } else if (entry == QLatin1String("_create_new")) {
@@ -277,7 +279,7 @@ index b9b6edd..4d07481 100644
  }
  
  void DolphinContextMenu::addViewportContextMenu()
-@@ -375,6 +435,7 @@ void DolphinContextMenu::addViewportContextMenu()
+@@ -375,6 +437,7 @@ void DolphinContextMenu::addViewportContextMenu()
      }
  
      addAdditionalActions(baseUrlProperties);
@@ -285,7 +287,7 @@ index b9b6edd..4d07481 100644
  
      addSeparator();
  
-@@ -382,38 +443,8 @@ void DolphinContextMenu::addViewportContextMenu()
+@@ -382,38 +445,8 @@ void DolphinContextMenu::addViewportContextMenu()
      addAction(propertiesAction);
  }
  
@@ -325,7 +327,7 @@ index b9b6edd..4d07481 100644
      // Insert 'Move to Trash' and/or 'Delete'
      const bool showDeleteAction = (KSharedConfig::openConfig()->group(QStringLiteral("KDE")).readEntry("ShowDeleteCommand", false) || !properties.isLocal());
      const bool showMoveToTrashAction = (properties.isLocal() && properties.supportsMoving());
-@@ -528,16 +559,18 @@ void DolphinContextMenu::addOpenWithActions()
+@@ -528,16 +561,18 @@ void DolphinContextMenu::addOpenWithActions()
      }
  }
  
