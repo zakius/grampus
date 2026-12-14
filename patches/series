@@ -18,3 +18,4 @@ ask-placed-context-menu-plugins-for-their-actions-directly.patch
 give-context-menus-their-accelerators-before-they-open.patch
 keep-new-previews-after-previews-are-turned-back-on.patch
 order-the-drop-menu-in-the-settings.patch
+place-each-drop-menu-plugin-on-its-own.patch

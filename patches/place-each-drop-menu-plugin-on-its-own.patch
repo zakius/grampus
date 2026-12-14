@@ -1,0 +1,228 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 19:49:56 +0100
+Subject: [PATCH] Place each drop menu plugin on its own
+
+The drop menu's plugins, such as Move Into New Folder, were one "Other
+Actions" entry, because KIO's actions don't say which plugin made them.
+Dolphin now loads the plugins itself, as KIO does, and gives KIO their
+actions as application actions. The Order tab lists each plugin under
+"Other Actions", where it can be dragged or moved out to a place of its
+own, as service menus are in the context menu of items.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../contextmenu/contextmenusettingspage.cpp   | 29 ++++++--
+ .../contextmenu/contextmenusettingspage.h     |  3 +
+ src/views/draganddrophelper.cpp               | 67 +++++++++++++++++--
+ 3 files changed, 88 insertions(+), 11 deletions(-)
+
+diff --git a/src/settings/contextmenu/contextmenusettingspage.cpp b/src/settings/contextmenu/contextmenusettingspage.cpp
+index bf65607..6d8a919 100644
+--- a/src/settings/contextmenu/contextmenusettingspage.cpp
++++ b/src/settings/contextmenu/contextmenusettingspage.cpp
+@@ -483,6 +483,7 @@ QWidget *ContextMenuSettingsPage::createOrderTab()
+ {
+     auto *orderTab = new QWidget(this);
+     auto *layout = new QGridLayout(orderTab);
++    m_dropPlugins = KPluginMetaData::findPlugins(QStringLiteral("kf6/kio_dnd"));
+ 
+     auto *menuLayout = new QHBoxLayout();
+     auto *menuLabel = new QLabel(i18nc("@label:listbox", "Menu:"), orderTab);
+@@ -596,8 +597,15 @@ void ContextMenuSettingsPage::loadOrder(const QStringList &order)
+         m_orderTree->addTopLevelItem(m_servicesItem);
+     }
+ 
+-    // The drop menu's plugins aren't known here, so its "Other Actions" stays a single entry.
+     if (m_dropOrderShown) {
++        // The drop menu's plugins that the order doesn't place on their own
++        for (const KPluginMetaData &plugin : m_dropPlugins) {
++            if (!order.contains(plugin.pluginId())) {
++                m_servicesItem->addChild(createOrderItem(plugin.pluginId()));
++            }
++        }
++        m_servicesItem->sortChildren(0, Qt::AscendingOrder);
++        m_orderTree->expandAll();
+         return;
+     }
+ 
+@@ -650,14 +658,27 @@ QTreeWidgetItem *ContextMenuSettingsPage::createOrderItem(const QString &entry)
+             icon = QStringLiteral("edit-link");
+         } else if (entry == QLatin1String(ServicesEntry)) {
+             item->setText(0, i18nc("@item:inlistbox", "Other Actions"));
+-            item->setToolTip(0, i18nc("@info:tooltip", "The actions of plugins, such as Move Into New Folder"));
++            item->setToolTip(0,
++                             i18nc("@info:tooltip",
++                                   "The plugins that you don't place on their own, in KIO's order. Drag one out of this group to place it."));
++            item->setFlags(item->flags() | Qt::ItemIsDropEnabled);
+             icon = QStringLiteral("view-more-symbolic");
+         } else if (entry == QLatin1String("_cancel")) {
+             item->setText(0, KLocalizedString::removeAcceleratorMarker(i18nd("kio6", "C&ancel")));
+             icon = QStringLiteral("process-stop");
+         } else {
+-            delete item;
+-            return nullptr;
++            // A plugin, which an entry shows only where it applies
++            const auto plugin = std::find_if(m_dropPlugins.cbegin(), m_dropPlugins.cend(), [&entry](const KPluginMetaData &data) {
++                return data.pluginId() == entry;
++            });
++            if (plugin == m_dropPlugins.cend()) {
++                delete item;
++                return nullptr;
++            }
++            item->setText(0, plugin->name());
++            item->setToolTip(0, plugin->description());
++            item->setData(0, ServiceEntryRole, true);
++            icon = plugin->iconName().isEmpty() ? QStringLiteral("plugins") : plugin->iconName();
+         }
+     } else if (entry == QLatin1String("_open_with")) {
+         item->setText(0, i18nc("@item:inlistbox", "Open With"));
+diff --git a/src/settings/contextmenu/contextmenusettingspage.h b/src/settings/contextmenu/contextmenusettingspage.h
+index 958a3b7..0c22338 100644
+--- a/src/settings/contextmenu/contextmenusettingspage.h
++++ b/src/settings/contextmenu/contextmenusettingspage.h
+@@ -9,6 +9,7 @@
+ #include "settings/settingspagebase.h"
+ 
+ #include <KActionCollection>
++#include <KPluginMetaData>
+ 
+ #include <QString>
+ 
+@@ -111,6 +112,8 @@ private:
+     bool m_dropOrderShown;
+     // The order of the menu that the order list doesn't show
+     QStringList m_otherOrder;
++    // The plugins of the drop menu
++    QList<KPluginMetaData> m_dropPlugins;
+ };
+ 
+ #endif
+diff --git a/src/views/draganddrophelper.cpp b/src/views/draganddrophelper.cpp
+index 25ea6cb..132e63c 100644
+--- a/src/views/draganddrophelper.cpp
++++ b/src/views/draganddrophelper.cpp
+@@ -9,8 +9,12 @@
+ 
+ #include "dolphin_contextmenusettings.h"
+ 
++#include <KFileItemListProperties>
++#include <KIO/DndPopupMenuPlugin>
+ #include <KIO/DropJob>
+ #include <KJobWidgets>
++#include <KPluginFactory>
++#include <KPluginMetaData>
+ 
+ #include <QApplication>
+ #include <QDBusConnection>
+@@ -21,11 +25,33 @@
+ 
+ namespace
+ {
++// The actions of a drop menu plugin, by the plugin's id
++using PluginActions = QList<std::pair<QString, QList<QAction *>>>;
++
++/**
++ * Returns the actions of the drop menu plugins, as KIO's DropJob loads them. Dolphin loads them
++ * instead of KIO, so that it knows which plugin each action comes from.
++ */
++PluginActions loadPluginActions(KIO::DropJob *job, const KFileItemListProperties &itemProps, const QUrl &destUrl)
++{
++    PluginActions pluginActions;
++    for (const KPluginMetaData &data : KPluginMetaData::findPlugins(QStringLiteral("kf6/kio_dnd"))) {
++        if (auto plugin = KPluginFactory::instantiatePlugin<KIO::DndPopupMenuPlugin>(data).plugin) {
++            plugin->setParent(job);
++            const QList<QAction *> actions = plugin->setup(itemProps, destUrl);
++            if (!actions.isEmpty()) {
++                pluginActions.append({data.pluginId(), actions});
++            }
++        }
++    }
++    return pluginActions;
++}
++
+ /**
+  * Puts the entries of KIO's menu that asks what to do on drop in the order of
+- * ContextMenuSettings::dropOrder(), before the menu shows.
++ * ContextMenuSettings::dropOrder(), with the actions of the plugins, before the menu shows.
+  */
+-void orderDropMenu()
++void orderDropMenu(const PluginActions &pluginActions)
+ {
+     // KIO emits DropJob::popupMenuAboutToShow() between filling the menu and showing it, and
+     // doesn't hand out the menu, which has no parent.
+@@ -41,14 +67,18 @@ void orderDropMenu()
+     menu->setProperty("grampusOrdered", true);
+ 
+     // KIO's menu has the move, copy and link actions with their Qt::DropAction as data, then the
+-    // actions of the application and the plugins, and ends with a separator and Cancel.
++    // application actions that it knows of, and ends with a separator and Cancel.
+     const QList<QAction *> actions = menu->actions();
+     QAction *cancelAction = actions.last();
++    QSet<QAction *> placedActions;
++    for (const auto &[plugin, pluginActionList] : pluginActions) {
++        placedActions += QSet<QAction *>(pluginActionList.begin(), pluginActionList.end());
++    }
+     QHash<Qt::DropAction, QAction *> dropActions;
+     QList<QAction *> otherActions;
+     for (QAction *action : actions) {
+         menu->removeAction(action);
+-        if (action == cancelAction || action->isSeparator()) {
++        if (action == cancelAction || action->isSeparator() || placedActions.contains(action)) {
+             continue;
+         }
+         if (action->data().metaType() == QMetaType::fromType<Qt::DropAction>()) {
+@@ -59,7 +89,8 @@ void orderDropMenu()
+     }
+ 
+     // An entry that the drop doesn't offer, such as moving out of a read-only folder, adds nothing.
+-    for (const QString &entry : ContextMenuSettings::dropOrder()) {
++    const QStringList order = ContextMenuSettings::dropOrder();
++    for (const QString &entry : order) {
+         if (entry == QLatin1String("-")) {
+             menu->addSeparator();
+         } else if (entry == QLatin1String("_move") && dropActions.contains(Qt::MoveAction)) {
+@@ -69,9 +100,21 @@ void orderDropMenu()
+         } else if (entry == QLatin1String("_link") && dropActions.contains(Qt::LinkAction)) {
+             menu->addAction(dropActions.value(Qt::LinkAction));
+         } else if (entry == QLatin1String("_services")) {
++            // The plugins that the order doesn't place on their own
+             menu->addActions(otherActions);
++            for (const auto &[plugin, actions] : pluginActions) {
++                if (!order.contains(plugin)) {
++                    menu->addActions(actions);
++                }
++            }
+         } else if (entry == QLatin1String("_cancel")) {
+             menu->addAction(cancelAction);
++        } else {
++            for (const auto &[plugin, actions] : pluginActions) {
++                if (plugin == entry) {
++                    menu->addActions(actions);
++                }
++            }
+         }
+     }
+ }
+@@ -121,9 +164,19 @@ KIO::DropJob *DragAndDropHelper::dropUrls(const QUrl &destUrl, QDropEvent *event
+         const bool rightDrag = mimeData->hasFormat(QStringLiteral("application/x-grampus-right-drag"));
+ 
+         // Drop into a directory or a desktop-file
+-        KIO::DropJob *job = KIO::drop(rightDrag ? &askingEvent : event, destUrl, dropjobFlags);
++        KIO::DropJob *job = KIO::drop(rightDrag ? &askingEvent : event, destUrl, dropjobFlags | KIO::DropJobFlag::ExcludePluginsActions);
+         KJobWidgets::setWindow(job, window);
+-        QObject::connect(job, &KIO::DropJob::popupMenuAboutToShow, job, &orderDropMenu);
++        const bool withPlugins = !(dropjobFlags & KIO::DropJobFlag::ExcludePluginsActions);
++        QObject::connect(job, &KIO::DropJob::popupMenuAboutToShow, job, [job, destUrl, withPlugins](const KFileItemListProperties &itemProps) {
++            const PluginActions pluginActions = withPlugins ? loadPluginActions(job, itemProps, destUrl) : PluginActions();
++            // As application actions, they end the job when triggered, as KIO's plugin actions do.
++            QList<QAction *> actions;
++            for (const auto &[plugin, pluginActionList] : pluginActions) {
++                actions += pluginActionList;
++            }
++            job->setApplicationActions(actions);
++            orderDropMenu(pluginActions);
++        });
+         return job;
+     }
+ 
