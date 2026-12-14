@@ -15,3 +15,4 @@ remember-the-layout-of-each-name-in-the-icon-view.patch
 remember-the-width-of-each-text-measured-for-the-column-widths.patch
 look-up-the-size-unit-dialect-once-per-event-loop-turn.patch
 ask-placed-context-menu-plugins-for-their-actions-directly.patch
+give-context-menus-their-accelerators-before-they-open.patch
