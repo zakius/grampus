@@ -15,12 +15,12 @@ grampus's order.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- .../contextmenu/contextmenusettingspage.cpp   | 316 +++++++++++++++++-
+ .../contextmenu/contextmenusettingspage.cpp   | 318 +++++++++++++++++-
  .../contextmenu/contextmenusettingspage.h     |  29 ++
- 2 files changed, 344 insertions(+), 1 deletion(-)
+ 2 files changed, 346 insertions(+), 1 deletion(-)
 
 diff --git a/src/settings/contextmenu/contextmenusettingspage.cpp b/src/settings/contextmenu/contextmenusettingspage.cpp
-index 9c29e77..cc16ac3 100644
+index 9c29e77..d77c289 100644
 --- a/src/settings/contextmenu/contextmenusettingspage.cpp
 +++ b/src/settings/contextmenu/contextmenusettingspage.cpp
 @@ -34,6 +34,11 @@
@@ -95,7 +95,7 @@ index 9c29e77..cc16ac3 100644
  }
  
  ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionCollection *actions, const QStringList &actionIds)
-@@ -52,8 +110,24 @@ ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionC
+@@ -52,8 +110,26 @@ ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionC
      , m_enabledVcsPlugins()
      , m_actions(actions)
      , m_actionIds(actionIds)
@@ -108,6 +108,8 @@ index 9c29e77..cc16ac3 100644
 +    auto *tabWidget = new QTabWidget(this);
 +    tabWidget->setDocumentMode(true);
 +    tabWidget->tabBar()->setExpanding(true);
++    // Without the Order tab, the page is only the list of entries.
++    tabWidget->setTabBarAutoHide(true);
 +    pageLayout->addWidget(tabWidget);
 +
 +    auto *entriesTab = new QWidget(tabWidget);
@@ -121,7 +123,7 @@ index 9c29e77..cc16ac3 100644
  
      auto *searchLayout = new QHBoxLayout();
      m_searchLineEdit = new QLineEdit(this);
-@@ -70,6 +144,9 @@ ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionC
+@@ -70,6 +146,9 @@ ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionC
          if (!changedEntries.isEmpty()) {
              m_serviceModel->clear();
              loadServices();
@@ -131,7 +133,7 @@ index 9c29e77..cc16ac3 100644
          }
      });
      searchLayout->addWidget(downloadButton);
-@@ -206,6 +283,17 @@ void ContextMenuSettingsPage::applySettings()
+@@ -206,6 +285,17 @@ void ContextMenuSettingsPage::applySettings()
          VersionControlSettings::setEnabledPlugins(enabledPlugins);
          VersionControlSettings::self()->save();
      }
@@ -149,7 +151,7 @@ index 9c29e77..cc16ac3 100644
  }
  
  void ContextMenuSettingsPage::restoreDefaults()
-@@ -218,6 +306,10 @@ void ContextMenuSettingsPage::restoreDefaults()
+@@ -218,6 +308,10 @@ void ContextMenuSettingsPage::restoreDefaults()
              !service.startsWith(VersionControlServicePrefix) && service != QLatin1String(DeleteService) && service != QLatin1String(CopyToMoveToService);
          m_serviceModel->setData(index, checked ? Qt::Checked : Qt::Unchecked, Qt::CheckStateRole);
      }
@@ -160,7 +162,7 @@ index 9c29e77..cc16ac3 100644
  }
  
  void ContextMenuSettingsPage::showEvent(QShowEvent *event)
-@@ -259,6 +351,10 @@ void ContextMenuSettingsPage::showEvent(QShowEvent *event)
+@@ -259,6 +353,10 @@ void ContextMenuSettingsPage::showEvent(QShowEvent *event)
  
          m_sortModel->sort(Qt::DisplayRole);
  
@@ -171,7 +173,7 @@ index 9c29e77..cc16ac3 100644
          m_initialized = true;
      }
      SettingsPageBase::showEvent(event);
-@@ -348,4 +444,222 @@ void ContextMenuSettingsPage::addRow(const QString &icon, const QString &text, c
+@@ -348,4 +446,222 @@ void ContextMenuSettingsPage::addRow(const QString &icon, const QString &text, c
      m_serviceModel->setData(index, fileName, Qt::ToolTipRole);
  }
  

@@ -18,10 +18,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 46 insertions(+), 36 deletions(-)
 
 diff --git a/src/settings/contextmenu/contextmenusettingspage.cpp b/src/settings/contextmenu/contextmenusettingspage.cpp
-index dd27f2a..76a33f8 100644
+index 6a50c21..fd53886 100644
 --- a/src/settings/contextmenu/contextmenusettingspage.cpp
 +++ b/src/settings/contextmenu/contextmenusettingspage.cpp
-@@ -143,7 +143,7 @@ ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionC
+@@ -145,7 +145,7 @@ ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionC
      connect(downloadButton, &NewStuffButton::dialogFinished, this, [this](const auto &changedEntries) {
          if (!changedEntries.isEmpty()) {
              m_serviceModel->clear();
@@ -30,7 +30,7 @@ index dd27f2a..76a33f8 100644
              if (m_orderTree) {
                  loadOrder(order());
              }
-@@ -316,41 +316,7 @@ void ContextMenuSettingsPage::restoreDefaults()
+@@ -318,41 +318,7 @@ void ContextMenuSettingsPage::restoreDefaults()
  void ContextMenuSettingsPage::showEvent(QShowEvent *event)
  {
      if (!event->spontaneous() && !m_initialized) {
@@ -73,7 +73,7 @@ index dd27f2a..76a33f8 100644
  
          if (m_orderTree) {
              loadOrder(ContextMenuSettings::itemOrder());
-@@ -361,6 +327,45 @@ void ContextMenuSettingsPage::showEvent(QShowEvent *event)
+@@ -363,6 +329,45 @@ void ContextMenuSettingsPage::showEvent(QShowEvent *event)
      SettingsPageBase::showEvent(event);
  }
  
