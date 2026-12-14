@@ -7,7 +7,7 @@
 #   explorer screenshot Windows 10 Explorer showing the same folder, in the grampus-win10 VM
 #   rpm     build the grampus package from Fedora's dolphin source (work/rpms)
 #   deb     build the grampus .deb for Ubuntu 26.10 and Debian unstable from the same source (work/debs), after rpm
-#   release rpm and deb, then publish them as a GitHub release and in repo.zakius.xyz
+#   release rpm and deb of a commit of main, then publish them as a GitHub release and in repo.zakius.xyz
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -120,6 +120,11 @@ release)
         echo "Commit your changes first: the build number counts commits." >&2
         exit 1
     fi
+    git fetch -q origin main
+    if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+        echo "Merge to main first: every release is a commit of main." >&2
+        exit 1
+    fi
     "$0" rpm
     "$0" deb
     tag=v$version-$(git rev-list --count HEAD)
@@ -128,12 +133,17 @@ release)
     done | sort -V | paste -sd, | sed 's/,/, /g')
     # The tag goes up without a local tag first: a fetch elsewhere with fetch.pruneTags deletes a
     # local tag that isn't on the remote yet, and a push that lost its tag midway fails.
-    git push -q origin main "HEAD:refs/tags/$tag"
+    git push -q origin "HEAD:refs/tags/$tag"
     gh release create "$tag" --title "$tag" \
         --notes "Dolphin $version with: $(grep -v '^#' patches/series | sed 's/\.patch$//' | paste -sd, | sed 's/,/, /g'). Fedora rpms for Qt $qts." \
         work/rpms/grampus-2*.rpm work/debs/grampus_*.deb
-    # repo.zakius.xyz picks up the new release.
-    gh api repos/zakius/repo/dispatches -f event_type=release
+    # repo.zakius.xyz picks up the new release now, or on its schedule within 6 hours. GitHub
+    # Actions' own token can't reach that repository, so the workflow passes REPO_DISPATCH_TOKEN.
+    if [ -n "${REPO_DISPATCH_TOKEN:-}" ]; then
+        export GH_TOKEN=$REPO_DISPATCH_TOKEN
+    fi
+    gh api repos/zakius/repo/dispatches -f event_type=release ||
+        echo "repo.zakius.xyz picks up the release on its schedule, within 6 hours." >&2
     ;;
 *)
     sed -n '2,9s/^# \?//p' "$0"
