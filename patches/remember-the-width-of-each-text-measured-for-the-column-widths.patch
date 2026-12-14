@@ -21,27 +21,28 @@ user-space instructions, before -> after:
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- src/kitemviews/kstandarditemlistwidget.cpp | 23 ++++++++++++++++++++--
- 1 file changed, 21 insertions(+), 2 deletions(-)
+ src/kitemviews/kstandarditemlistwidget.cpp | 24 ++++++++++++++++++++--
+ 1 file changed, 22 insertions(+), 2 deletions(-)
 
 diff --git a/src/kitemviews/kstandarditemlistwidget.cpp b/src/kitemviews/kstandarditemlistwidget.cpp
-index f13406e..2140351 100644
+index 80135ee..bd4d496 100644
 --- a/src/kitemviews/kstandarditemlistwidget.cpp
 +++ b/src/kitemviews/kstandarditemlistwidget.cpp
-@@ -54,6 +54,24 @@ static QString withLineBreaks(const QString &text)
+@@ -54,6 +54,25 @@ static QString withLineBreaks(const QString &text)
  static QHash<QString, std::pair<qreal, bool>> s_nameLayouts;
  static QString s_nameLayoutsKey;
  
 +// The width of each text measured for the details view's columns in s_textWidthsFont. Names, sizes
 +// and dates repeat across items and come back when a folder is opened again.
 +static QHash<QString, int> s_textWidths;
-+static QFont s_textWidthsFont;
++// Never deleted: a font destroyed after QGuiApplication could free font engine data of Qt's that is gone.
++static QFont *const s_textWidthsFont = new QFont;
 +
 +static int textWidth(const QString &text, const QFont &font, const QFontMetrics &fontMetrics)
 +{
-+    if (font != s_textWidthsFont || s_textWidths.size() > 32768) {
++    if (font != *s_textWidthsFont || s_textWidths.size() > 32768) {
 +        s_textWidths.clear();
-+        s_textWidthsFont = font;
++        *s_textWidthsFont = font;
 +    }
 +    auto known = s_textWidths.constFind(text);
 +    if (known == s_textWidths.constEnd()) {
@@ -53,7 +54,7 @@ index f13406e..2140351 100644
  // #define KSTANDARDITEMLISTWIDGET_DEBUG
  
  KStandardItemListWidgetInformant::KStandardItemListWidgetInformant()
-@@ -101,9 +119,10 @@ qreal KStandardItemListWidgetInformant::preferredRoleColumnWidth(const QByteArra
+@@ -101,9 +120,10 @@ qreal KStandardItemListWidgetInformant::preferredRoleColumnWidth(const QByteArra
          width += KStandardItemListWidget::preferredRatingSize(option).width();
      } else {
          // If current item is a link, we use the customized link font metrics instead of the normal font metrics.

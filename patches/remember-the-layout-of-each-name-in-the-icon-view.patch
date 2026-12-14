@@ -21,11 +21,11 @@ user-space instructions, before -> after:
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- src/kitemviews/kstandarditemlistwidget.cpp | 27 ++++++++++++++++++++--
- 1 file changed, 25 insertions(+), 2 deletions(-)
+ src/kitemviews/kstandarditemlistwidget.cpp | 30 ++++++++++++++++++++--
+ 1 file changed, 28 insertions(+), 2 deletions(-)
 
 diff --git a/src/kitemviews/kstandarditemlistwidget.cpp b/src/kitemviews/kstandarditemlistwidget.cpp
-index 4db7cde..f13406e 100644
+index 4db7cde..80135ee 100644
 --- a/src/kitemviews/kstandarditemlistwidget.cpp
 +++ b/src/kitemviews/kstandarditemlistwidget.cpp
 @@ -48,6 +48,12 @@ static QString withLineBreaks(const QString &text)
@@ -47,7 +47,7 @@ index 4db7cde..f13406e 100644
  
 +    const QString nameLayoutsKey =
 +        QStringLiteral("%1 %2 %3 %4").arg(normalFont.key()).arg(maxWidth).arg(option.maxTextLines).arg(int(IconsModeSettings::layoutStyle()));
-+    if (nameLayoutsKey != s_nameLayoutsKey || s_nameLayouts.size() > 32768) {
++    if (nameLayoutsKey != s_nameLayoutsKey) {
 +        s_nameLayouts.clear();
 +        s_nameLayoutsKey = nameLayoutsKey;
 +    }
@@ -73,11 +73,14 @@ index 4db7cde..f13406e 100644
  
          // Calculate the number of lines required for wrapping the name
          qreal textHeight = 0;
-@@ -204,6 +224,9 @@ void KStandardItemListWidgetInformant::calculateIconsLayoutItemSizeHints(QVector
+@@ -204,6 +224,12 @@ void KStandardItemListWidgetInformant::calculateIconsLayoutItemSizeHints(QVector
              // Windows XP makes every row as tall as the longest names.
              textHeight = option.maxTextLines * QFontMetricsF(font).height();
          }
 +        if (!isLink) {
++            if (s_nameLayouts.size() >= 32768) {
++                s_nameLayouts.clear();
++            }
 +            s_nameLayouts.insert(name, std::make_pair(textHeight, isElided));
 +        }
  

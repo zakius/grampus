@@ -19,11 +19,11 @@ with Compress hidden in kservicemenurc.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- src/dolphincontextmenu.cpp | 68 +++++++++++++++++++++++++++++++-------
- 1 file changed, 56 insertions(+), 12 deletions(-)
+ src/dolphincontextmenu.cpp | 72 +++++++++++++++++++++++++++++++-------
+ 1 file changed, 60 insertions(+), 12 deletions(-)
 
 diff --git a/src/dolphincontextmenu.cpp b/src/dolphincontextmenu.cpp
-index 4f832c8..f6f701e 100644
+index 4f832c8..ad1703e 100644
 --- a/src/dolphincontextmenu.cpp
 +++ b/src/dolphincontextmenu.cpp
 @@ -18,8 +18,12 @@
@@ -54,14 +54,13 @@ index 4f832c8..f6f701e 100644
  #include <QAction>
  
  DolphinContextMenu::DolphinContextMenu(DolphinMainWindow *parent,
-@@ -249,6 +255,46 @@ void DolphinContextMenu::addOpenParentFolderActions()
+@@ -249,6 +255,48 @@ void DolphinContextMenu::addOpenParentFolderActions()
      });
  }
  
 +// Adds the actions of a kfileitemaction plugin as KFileItemActions::addActionsTo() does with all
 +// other plugins left out, which would parse the metadata of every installed plugin again. The
-+// plugin instances belong to the KFileItemActions, which the main window makes anew when the
-+// service menu settings change.
++// plugin instances are kept as children of the KFileItemActions.
 +static void addPluginActions(QMenu *menu, const KPluginMetaData &plugin, KFileItemActions *fileItemActions, const KFileItemListProperties &props, QWidget *parentWidget)
 +{
 +    QString mimeTypeName = props.mimeType();
@@ -73,8 +72,11 @@ index 4f832c8..f6f701e 100644
 +    const bool supported = std::any_of(pluginMimeTypes.cbegin(), pluginMimeTypes.cend(), [&mimeType](const QString &name) {
 +        return mimeType.inherits(name);
 +    });
++    if (!supported) {
++        return;
++    }
 +    const KConfig serviceMenuConfig(QStringLiteral("kservicemenurc"), KConfig::NoGlobals);
-+    if (!supported || !serviceMenuConfig.group(QStringLiteral("Show")).readEntry(plugin.pluginId(), true)) {
++    if (!serviceMenuConfig.group(QStringLiteral("Show")).readEntry(plugin.pluginId(), true)) {
 +        return;
 +    }
 +
@@ -101,7 +103,7 @@ index 4f832c8..f6f701e 100644
  void DolphinContextMenu::addItemContextMenu()
  {
      Q_ASSERT(!m_fileInfo.isNull());
-@@ -271,24 +317,22 @@ void DolphinContextMenu::addItemContextMenu()
+@@ -271,24 +319,24 @@ void DolphinContextMenu::addItemContextMenu()
      }
  
      // Adds a plugin or service menu action that the order places on its own. KFileItemActions can
@@ -110,6 +112,7 @@ index 4f832c8..f6f701e 100644
      // action is taken from a menu of all of them.
 -    QStringList pluginIds;
 +    QList<KPluginMetaData> plugins;
++    bool pluginsLoaded = false;
      QMenu serviceMenus;
      QList<QAction *> serviceActions;
      bool servicesLoaded = false;
@@ -119,9 +122,10 @@ index 4f832c8..f6f701e 100644
 -            for (const KPluginMetaData &plugin : plugins) {
 -                pluginIds << plugin.pluginId();
 -            }
-+        if (plugins.isEmpty()) {
++        if (!pluginsLoaded) {
 +            // Cached by KCoreAddons, which reads a plugin's metadata again only when its file changes.
 +            plugins = KPluginMetaData::findPlugins(QStringLiteral("kf6/kfileitemaction"), {}, KPluginMetaData::CacheMetaData);
++            pluginsLoaded = true;
          }
 -        if (pluginIds.contains(id)) {
 -            QStringList otherPlugins = pluginIds;
