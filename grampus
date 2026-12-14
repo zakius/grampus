@@ -35,10 +35,10 @@ image() {
     echo "$name"
 }
 
-# in_container <image> <command>: runs the command in a container of the image.
+# in_container <image> <command> [docker run options]: runs the command in a container of the image.
 in_container() {
     docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/grampus:Z" -w /grampus \
-        -e HOME=/tmp -e CCACHE_DIR=/grampus/work/ccache "$1" bash -euo pipefail -c "$2"
+        -e HOME=/tmp -e CCACHE_DIR=/grampus/work/ccache "${@:3}" "$1" bash -euo pipefail -c "$2"
 }
 
 case "${1:-}" in
@@ -73,7 +73,11 @@ build)
     ;;
 shot)
     img=$(image updates)
-    in_container "$img" "tools/shot.sh '$2' '${3:-1000}' '${4:-sample}' '${5:-Windows}' '${6:-}'"
+    # dbus-daemon doesn't start for a user missing from the passwd database, which the image's lacks.
+    mkdir -p work
+    { docker run --rm "$img" cat /etc/passwd; echo "grampus:x:$(id -u):$(id -g)::/tmp:/bin/bash"; } > work/passwd
+    in_container "$img" "tools/shot.sh '$2' '${3:-1000}' '${4:-sample}' '${5:-Windows}' '${6:-}'" \
+        -v "$PWD/work/passwd:/etc/passwd:ro,Z"
     ;;
 explorer)
     share=~/grampus-win10/shared
