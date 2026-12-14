@@ -1,0 +1,35 @@
+name: release
+
+# Each merge to main that changes the packages releases them with ./grampus release: the rpms and
+# the .deb go up as a GitHub release, and repo.zakius.xyz picks them up.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "tools/**"]
+  workflow_dispatch:
+
+# One release at a time; a newer pending run replaces an older pending one, and releases its commits too.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The release number counts the commits.
+          fetch-depth: 0
+      - name: Free disk space for the build images
+        # Each Fedora build image takes about 5 GB.
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO_DISPATCH_TOKEN: ${{ secrets.REPO_DISPATCH_TOKEN }}
+        run: ./grampus release

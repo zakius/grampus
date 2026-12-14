@@ -30,7 +30,7 @@ Grampus is the genus of Risso's dolphin, and this is another kind of Dolphin. As
 | `./grampus explorer <out.png> [folder] [select]` | Screenshots Windows 10 Explorer showing the same folder at Medium icons, in the `grampus-win10` VM. |
 | `./grampus rpm` | Builds the `grampus` package from Fedora's `dolphin` source package (`build/grampus.spec`) into `work/rpms`, once for each Qt that Fedora 45 has (see [Qt versions](#qt-versions)). |
 | `./grampus deb` | After `rpm`, builds the .deb from the same Dolphin tarball on Ubuntu 26.10 (`build/deb.sh`) into `work/debs`. |
-| `./grampus release` | Runs `rpm` and `deb`, tags the commit, and publishes the packages as a GitHub release and in [repo.zakius.xyz](https://repo.zakius.xyz). |
+| `./grampus release` | Runs `rpm` and `deb` on a commit of `main`, tags it, and publishes the packages as a GitHub release and in [repo.zakius.xyz](https://repo.zakius.xyz). GitHub Actions runs it after each merge to `main` that changes more than Markdown and `tools/` (`.github/workflows/release.yml`). |
 
 To change a patch, edit `work/src`, amend or fix up its commit, and run `./grampus export`. A new patch is a new commit.
 
@@ -103,7 +103,7 @@ The rpms use `libdolphinvcs` of whichever Dolphin Fedora has. The version contro
 
 1. Set `UPSTREAM` to Fedora's new Dolphin version.
 2. Move `work/src` away, run `./grampus src`, and fix each patch that fails to apply.
-3. `./grampus export`, commit, then `./grampus release`.
+3. `./grampus export`, commit, and merge the pull request, which releases.
 
 ## License
 
