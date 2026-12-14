@@ -15,12 +15,12 @@ grampus's order.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- .../contextmenu/contextmenusettingspage.cpp   | 312 +++++++++++++++++-
+ .../contextmenu/contextmenusettingspage.cpp   | 316 +++++++++++++++++-
  .../contextmenu/contextmenusettingspage.h     |  29 ++
- 2 files changed, 340 insertions(+), 1 deletion(-)
+ 2 files changed, 344 insertions(+), 1 deletion(-)
 
 diff --git a/src/settings/contextmenu/contextmenusettingspage.cpp b/src/settings/contextmenu/contextmenusettingspage.cpp
-index 9c29e77..3b109e6 100644
+index 9c29e77..cc16ac3 100644
 --- a/src/settings/contextmenu/contextmenusettingspage.cpp
 +++ b/src/settings/contextmenu/contextmenusettingspage.cpp
 @@ -34,6 +34,11 @@
@@ -171,7 +171,7 @@ index 9c29e77..3b109e6 100644
          m_initialized = true;
      }
      SettingsPageBase::showEvent(event);
-@@ -348,4 +444,218 @@ void ContextMenuSettingsPage::addRow(const QString &icon, const QString &text, c
+@@ -348,4 +444,222 @@ void ContextMenuSettingsPage::addRow(const QString &icon, const QString &text, c
      m_serviceModel->setData(index, fileName, Qt::ToolTipRole);
  }
  
@@ -332,6 +332,10 @@ index 9c29e77..3b109e6 100644
 +    } else if (entry == QLatin1String(DeleteService)) {
 +        item->setText(0, i18nc("@item:inlistbox", "Move to Trash or Delete"));
 +        icon = QStringLiteral("edit-delete");
++    } else if (entry == QLatin1String("edit_paste")) {
++        // The action's text names what the clipboard holds.
++        item->setText(0, i18nc("@action:inmenu", "Paste"));
++        icon = QStringLiteral("edit-paste");
 +    } else if (const QAction *action = m_actions->action(entry)) {
 +        item->setText(0, KLocalizedString::removeAcceleratorMarker(action->text()));
 +        item->setData(0, ServiceEntryRole, entry == QLatin1String(OpenTerminalEntry));

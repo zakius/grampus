@@ -18,7 +18,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 46 insertions(+), 36 deletions(-)
 
 diff --git a/src/settings/contextmenu/contextmenusettingspage.cpp b/src/settings/contextmenu/contextmenusettingspage.cpp
-index 352c142..d0bbaba 100644
+index dd27f2a..76a33f8 100644
 --- a/src/settings/contextmenu/contextmenusettingspage.cpp
 +++ b/src/settings/contextmenu/contextmenusettingspage.cpp
 @@ -143,7 +143,7 @@ ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionC
