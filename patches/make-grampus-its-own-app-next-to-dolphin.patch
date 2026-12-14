@@ -33,7 +33,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  src/settings/dolphinsettingsdialog.cpp        |   2 +-
  .../interface/folderstabssettingspage.cpp     |   2 +-
  src/settings/viewpropertiesdialog.cpp         |   2 +-
- 22 files changed, 219 insertions(+), 33 deletions(-)
+ src/tests/dolphinmainwindowtest.cpp           |   6 +-
+ 23 files changed, 222 insertions(+), 36 deletions(-)
  create mode 100644 src/io.github.zakius.grampus.desktop
 
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
@@ -602,3 +603,32 @@ index c84fe64..f98f35b 100644
  
      loadSettings();
  }
+diff --git a/src/tests/dolphinmainwindowtest.cpp b/src/tests/dolphinmainwindowtest.cpp
+index 8973c71..1b724f9 100644
+--- a/src/tests/dolphinmainwindowtest.cpp
++++ b/src/tests/dolphinmainwindowtest.cpp
+@@ -126,13 +126,13 @@ void DolphinMainWindowTest::testSyncDesktopAndPhoneUi()
+     std::unordered_set<QString> exceptions{{QStringLiteral("version"), QStringLiteral("ToolBar")}};
+ 
+     QDomDocument desktopUi;
+-    QFile desktopUiXmlFile(":/kxmlgui5/dolphin/dolphinui.rc");
++    QFile desktopUiXmlFile(":/kxmlgui5/grampus/grampusui.rc");
+     QVERIFY2(desktopUiXmlFile.open(QIODevice::ReadOnly), qPrintable(QStringLiteral("couldn't open %1").arg(desktopUiXmlFile.fileName())));
+     desktopUi.setContent(&desktopUiXmlFile);
+     desktopUiXmlFile.close();
+ 
+     QDomDocument phoneUi;
+-    QFile phoneUiXmlFile(":/kxmlgui5/dolphin/dolphinuiforphones.rc");
++    QFile phoneUiXmlFile(":/kxmlgui5/grampus/dolphinuiforphones.rc");
+     QVERIFY2(phoneUiXmlFile.open(QIODevice::ReadOnly), qPrintable(QStringLiteral("couldn't open %1").arg(phoneUiXmlFile.fileName())));
+     phoneUi.setContent(&phoneUiXmlFile);
+     phoneUiXmlFile.close();
+@@ -1319,7 +1319,7 @@ void DolphinMainWindowTest::testAutoSaveSession()
+     QVERIFY(m_mainWindow->isVisible());
+ 
+     // Create config file
+-    KConfigGui::setSessionConfig(QStringLiteral("dolphin"), QStringLiteral("dolphin"));
++    KConfigGui::setSessionConfig(QStringLiteral("grampus"), QStringLiteral("grampus"));
+     KConfig *config = KConfigGui::sessionConfig();
+     m_mainWindow->saveGlobalProperties(config);
+     m_mainWindow->savePropertiesInternal(config, 1);
