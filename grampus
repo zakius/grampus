@@ -1,13 +1,15 @@
 #!/bin/bash
-# Usage: ./grampus src | export | build | shot <out.png> [width] [folder] [layout] [type] | explorer <out.png> [folder] [select] | rpm | deb | release
+# Usage: ./grampus src | export | build | shot <out.png> [width] [folder] [layout] [type] | explorer <out.png> [folder] [select] | rpm [target] | deb | publish | release | targets
 #   src     make work/src: Dolphin at the pinned tag, one commit per patch
 #   export  write the commits in work/src back to patches/ and patches/series
 #   build   compile work/src in the build container (work/build)
 #   shot    screenshot work/build's grampus showing a sample folder, under Xvfb
 #   explorer screenshot Windows 10 Explorer showing the same folder, in the grampus-win10 VM
-#   rpm     build the grampus package from Fedora's dolphin source (work/rpms)
-#   deb     build the grampus .deb for Ubuntu 26.10 and Debian unstable from the same source (work/debs), after rpm
-#   release rpm and deb of a commit of main, then publish them as a GitHub release and in repo.zakius.xyz
+#   rpm     build the grampus package from Fedora's dolphin source (work/rpms/<target>), for each target or one
+#   deb     build the grampus .deb for Ubuntu 26.10 and Debian unstable from the same tarball (work/debs)
+#   publish publish work/rpms and work/debs of a commit of main as a GitHub release and in repo.zakius.xyz
+#   release rpm, deb and publish
+#   targets print the targets' repositories as a JSON list, for the GitHub Actions workflow
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -30,15 +32,40 @@ image() {
     if [ -n "${2:-}" ] || ! docker image inspect "$name" >/dev/null 2>&1; then
         echo "Building $name" >&2
         docker build -q -t "$name" --build-arg TARGET="$1" ${2:+--build-arg REFRESH="$(date +%s)"} \
-            -f build/Containerfile build >&2 || return 1
+            $(cache_args "$1") -f build/Containerfile build >&2 || return 1
     fi
     echo "$name"
+}
+
+# cache_args <tag>: with GRAMPUS_IMAGE_CACHE, a registry repository such as
+# ghcr.io/zakius/grampus-cache, the docker build options that keep an image's layers there, so
+# that the GitHub Actions workflow doesn't build its images from scratch.
+cache_args() {
+    if [ -n "${GRAMPUS_IMAGE_CACHE:-}" ]; then
+        local ref=$GRAMPUS_IMAGE_CACHE:$1
+        echo "--load --cache-from type=registry,ref=$ref --cache-to type=registry,ref=$ref,mode=max"
+    fi
+}
+
+# require_main: exits unless HEAD is a committed commit of main, which every release is.
+require_main() {
+    if [ -n "$(git status --porcelain)" ]; then
+        echo "Commit your changes first: the build number counts commits." >&2
+        exit 1
+    fi
+    git fetch -q origin main
+    if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+        echo "Merge to main first: every release is a commit of main." >&2
+        exit 1
+    fi
 }
 
 # in_container <image> <command> [docker run options]: runs the command in a container of the image.
 in_container() {
     docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/grampus:Z" -w /grampus \
-        -e HOME=/tmp -e CCACHE_DIR=/grampus/work/ccache "${@:3}" "$1" bash -euo pipefail -c "$2"
+        -e HOME=/tmp -e CCACHE_DIR=/grampus/work/ccache \
+        -e CMAKE_C_COMPILER_LAUNCHER=ccache -e CMAKE_CXX_COMPILER_LAUNCHER=ccache \
+        "${@:3}" "$1" bash -euo pipefail -c "$2"
 }
 
 case "${1:-}" in
@@ -93,42 +120,58 @@ explorer)
     cp "$share/shot.png" "$2"
     ;;
 rpm)
-    rm -rf work/rpmbuild work/rpms
-    mkdir -p work/rpmbuild work/rpms
-    # Oldest first: of two targets with the same Qt and Dolphin, the later one's rpm is kept.
+    found=
     for target in "${targets[@]}"; do
         repos=${target%%:*}
+        if [ -n "${2:-}" ] && [ "$2" != "$repos" ]; then
+            continue
+        fi
+        found=1
         dolphin=$version
         [ "$repos" = "$target" ] || dolphin=${target#*:}
+        rm -rf "work/rpmbuild/$repos" "work/rpms/$repos"
+        mkdir -p "work/rpmbuild/$repos" "work/rpms/$repos"
         img=$(image "$repos" refresh)
         in_container "$img" "build/rpm.sh $dolphin $(git rev-list --count HEAD) $repos"
     done
-    ls work/rpms
-    ;;
-deb)
-    if ! ls work/rpmbuild/*/SOURCES/"dolphin-$version.tar.xz" >/dev/null 2>&1; then
-        echo "Run ./grampus rpm first: the deb is built from the same dolphin tarball." >&2
+    if [ -z "$found" ]; then
+        echo "No target $2: the targets are ${targets[*]}." >&2
         exit 1
     fi
+    ls -R work/rpms
+    ;;
+deb)
+    # The tarball of Fedora's source package, which is Dolphin's own from download.kde.org
+    tarball=work/dolphin-$version.tar.xz
+    if [ ! -e "$tarball" ]; then
+        url=https://download.kde.org/stable/release-service/$version/src/dolphin-$version.tar.xz
+        mkdir -p work
+        curl -fsSL -o "$tarball.part" "$url"
+        echo "$(curl -fsSL "$url.sha256" | cut -d' ' -f1)  $tarball.part" | sha256sum --check --quiet
+        mv "$tarball.part" "$tarball"
+    fi
     rm -rf work/debs
-    docker image inspect grampus-deb:26.10 >/dev/null 2>&1 || docker build -t grampus-deb:26.10 -f build/Containerfile.deb build
+    # Docker's layer cache makes this quick while build/Containerfile.deb stays the same.
+    docker build -q -t grampus-deb:26.10 $(cache_args deb) -f build/Containerfile.deb build
     in_container grampus-deb:26.10 "build/deb.sh $version $(git rev-list --count HEAD)"
     ls work/debs
     ;;
-release)
-    if [ -n "$(git status --porcelain)" ]; then
-        echo "Commit your changes first: the build number counts commits." >&2
-        exit 1
-    fi
-    git fetch -q origin main
-    if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
-        echo "Merge to main first: every release is a commit of main." >&2
-        exit 1
-    fi
-    "$0" rpm
-    "$0" deb
+publish)
+    require_main
+    # Oldest target first: of two targets with the same Qt and Dolphin, the later one's rpm is kept.
+    declare -A rpms
+    for target in "${targets[@]}"; do
+        found=
+        for rpm in work/rpms/"${target%%:*}"/grampus-2*.rpm; do
+            [ -e "$rpm" ] && found=1 && rpms[$(basename "$rpm")]=$rpm
+        done
+        if [ -z "$found" ]; then
+            echo "No rpm for $target: run ./grampus rpm first." >&2
+            exit 1
+        fi
+    done
     tag=v$version-$(git rev-list --count HEAD)
-    qts=$(for rpm in work/rpms/grampus-2*.rpm; do
+    qts=$(for rpm in "${rpms[@]}"; do
         rpm -qp --requires "$rpm" | sed -n 's/^libQt6Gui\.so\.6(Qt_\([0-9.]*\)_PRIVATE_API).*/\1/p'
     done | sort -V | paste -sd, | sed 's/,/, /g')
     # The tag goes up without a local tag first: a fetch elsewhere with fetch.pruneTags deletes a
@@ -136,7 +179,7 @@ release)
     git push -q origin "HEAD:refs/tags/$tag"
     gh release create "$tag" --title "$tag" \
         --notes "Dolphin $version with: $(grep -v '^#' patches/series | sed 's/\.patch$//' | paste -sd, | sed 's/,/, /g'). Fedora rpms for Qt $qts." \
-        work/rpms/grampus-2*.rpm work/debs/grampus_*.deb
+        "${rpms[@]}" work/debs/grampus_*.deb
     # repo.zakius.xyz picks up the new release now, or on its schedule within 6 hours. GitHub
     # Actions' own token can't reach that repository, so the workflow passes REPO_DISPATCH_TOKEN.
     if [ -n "${REPO_DISPATCH_TOKEN:-}" ]; then
@@ -145,8 +188,18 @@ release)
     gh api repos/zakius/repo/dispatches -f event_type=release ||
         echo "repo.zakius.xyz picks up the release on its schedule, within 6 hours." >&2
     ;;
+release)
+    require_main
+    "$0" rpm
+    "$0" deb
+    "$0" publish
+    ;;
+targets)
+    repos=$(printf '"%s",' "${targets[@]%%:*}")
+    echo "[${repos%,}]"
+    ;;
 *)
-    sed -n '2,9s/^# \?//p' "$0"
+    sed -n '2,12s/^# \?//p' "$0"
     exit 1
     ;;
 esac

@@ -28,9 +28,10 @@ Grampus is the genus of Risso's dolphin, and this is another kind of Dolphin. As
 | `./grampus build` | Compiles `work/src` into `work/build`, to check that it builds. |
 | `./grampus shot <out.png> [width] [folder] [layout] [type]` | Screenshots the built grampus showing a sample folder (`sample`, `probe` or `probe2`, see `tools/shot.sh`) in an icon layout (`Windows`, `WindowsXP` or `Dolphin`), under Xvfb. Text to type selects an item by the start of its name. |
 | `./grampus explorer <out.png> [folder] [select]` | Screenshots Windows 10 Explorer showing the same folder at Medium icons, in the `grampus-win10` VM. |
-| `./grampus rpm` | Builds the `grampus` package from Fedora's `dolphin` source package (`build/grampus.spec`) into `work/rpms`, once for each Qt that Fedora 45 has (see [Qt versions](#qt-versions)). |
-| `./grampus deb` | After `rpm`, builds the .deb from the same Dolphin tarball on Ubuntu 26.10 (`build/deb.sh`) into `work/debs`. |
-| `./grampus release` | Runs `rpm` and `deb` on a commit of `main`, tags it, and publishes the packages as a GitHub release and in [repo.zakius.xyz](https://repo.zakius.xyz). GitHub Actions runs it after each merge to `main` that changes more than Markdown and `tools/` (`.github/workflows/release.yml`). |
+| `./grampus rpm [target]` | Builds the `grampus` package from Fedora's `dolphin` source package (`build/grampus.spec`) into `work/rpms/<target>`, once for each Qt that Fedora 45 has (see [Qt versions](#qt-versions)), or for one target. |
+| `./grampus deb` | Builds the .deb on Ubuntu 26.10 (`build/deb.sh`) into `work/debs`, from Dolphin's tarball on download.kde.org, which is the one in Fedora's source package. |
+| `./grampus publish` | Publishes `work/rpms` and `work/debs` of a commit of `main` as a GitHub release and in [repo.zakius.xyz](https://repo.zakius.xyz). |
+| `./grampus release` | Runs `rpm`, `deb` and `publish`. GitHub Actions does the same after each merge to `main` that changes more than Markdown and `tools/` (`.github/workflows/release.yml`), with the rpms and the .deb built in parallel jobs, and builds the packages of each pull request. |
 
 To change a patch, edit `work/src`, amend or fix up its commit, and run `./grampus export`. A new patch is a new commit.
 

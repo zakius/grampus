@@ -1,35 +1,129 @@
 name: release
 
-# Each merge to main that changes the packages releases them with ./grampus release: the rpms and
-# the .deb go up as a GitHub release, and repo.zakius.xyz picks them up.
+# Each pull request builds the packages, and each merge to main that changes them releases them:
+# the rpms and the .deb go up as a GitHub release, and repo.zakius.xyz picks them up. The packages
+# build in parallel jobs, which keep the layers of their build images in GHCR and their compiler
+# output in ccache between runs.
 on:
   push:
     branches: [main]
     paths-ignore: ["**.md", "tools/**"]
+  pull_request:
+    paths-ignore: ["**.md", "tools/**"]
   workflow_dispatch:
 
-# One release at a time; a newer pending run replaces an older pending one, and releases its commits too.
+# One release at a time, where a newer pending run replaces an older pending one and releases its
+# commits too. A newer push to a pull request cancels the older run.
 concurrency:
-  group: release
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('build-{0}', github.ref) || 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  GRAMPUS_IMAGE_CACHE: ghcr.io/${{ github.repository }}-cache
 
 jobs:
-  release:
+  targets:
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    outputs:
+      targets: ${{ steps.targets.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: targets
+        run: echo "targets=$(./grampus targets)" >> "$GITHUB_OUTPUT"
+
+  rpm:
+    needs: targets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.targets) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The build number counts the commits.
+          fetch-depth: 0
+      - name: Free disk space for the build image
+        # A Fedora build image takes about 5 GB, twice while buildx loads it into docker.
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: actions/cache@v4
+        with:
+          path: work/ccache
+          key: ccache-rpm-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: ccache-rpm-${{ matrix.target }}-
+      - run: ./grampus rpm ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm-${{ matrix.target }}
+          path: work/rpms
+          if-no-files-found: error
+
+  deb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Free disk space for the build image
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: actions/cache@v4
+        with:
+          path: work/ccache
+          key: ccache-deb-${{ github.run_id }}
+          restore-keys: ccache-deb-
+      - run: ./grampus deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: work/debs
+          if-no-files-found: error
+
+  release:
+    needs: [rpm, deb]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
         with:
           # The release number counts the commits.
           fetch-depth: 0
-      - name: Free disk space for the build images
-        # Each Fedora build image takes about 5 GB.
-        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache
-      - name: Release
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: rpm-*
+          path: work/rpms
+          merge-multiple: true
+      - uses: actions/download-artifact@v5
+        with:
+          name: deb
+          path: work/debs
+      - name: Install rpm, which reads the rpms' Qt
+        run: sudo apt-get install -y -qq rpm
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           REPO_DISPATCH_TOKEN: ${{ secrets.REPO_DISPATCH_TOKEN }}
-        run: ./grampus release
+        run: ./grampus publish

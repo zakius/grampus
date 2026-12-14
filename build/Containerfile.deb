@@ -4,5 +4,5 @@ FROM docker.io/library/ubuntu:26.10
 RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources \
     && apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get -y build-dep dolphin \
-    && DEBIAN_FRONTEND=noninteractive apt-get -y install --no-install-recommends build-essential ninja-build patch xz-utils libdolphinvcs6 \
+    && DEBIAN_FRONTEND=noninteractive apt-get -y install --no-install-recommends build-essential ccache ninja-build patch xz-utils libdolphinvcs6 \
     && rm -rf /var/lib/apt/lists/*
