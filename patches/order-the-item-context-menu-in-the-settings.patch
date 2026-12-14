@@ -1,0 +1,446 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 11:52:11 +0100
+Subject: [PATCH] Order the item context menu in the settings
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Settings → Context Menu gets an Order tab that lists the entries of the
+context menu of files and folders from top to bottom. Drag them, or move
+them with Move Up and Move Down, and add or remove separators. "Other
+Actions" holds the service menus and plugins that aren't placed on their
+own, which show as Dolphin groups them. Restore Defaults brings back
+grampus's order.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../contextmenu/contextmenusettingspage.cpp   | 312 +++++++++++++++++-
+ .../contextmenu/contextmenusettingspage.h     |  29 ++
+ 2 files changed, 340 insertions(+), 1 deletion(-)
+
+diff --git a/src/settings/contextmenu/contextmenusettingspage.cpp b/src/settings/contextmenu/contextmenusettingspage.cpp
+index 9c29e77..05dfa4d 100644
+--- a/src/settings/contextmenu/contextmenusettingspage.cpp
++++ b/src/settings/contextmenu/contextmenusettingspage.cpp
+@@ -34,6 +34,11 @@
+ #include <QScroller>
+ #include <QShowEvent>
+ #include <QSortFilterProxyModel>
++#include <QTabBar>
++#include <QTabWidget>
++#include <QTreeWidget>
++
++#include <functional>
+ 
+ namespace
+ {
+@@ -41,6 +46,59 @@ const bool ShowDeleteDefault = false;
+ const char VersionControlServicePrefix[] = "_version_control_";
+ const char DeleteService[] = "_delete";
+ const char CopyToMoveToService[] = "_copy_to_move_to";
++
++// Entries of ContextMenuSettings::itemOrder()
++const char SeparatorEntry[] = "-";
++const char ServicesEntry[] = "_services";
++const char OpenTerminalEntry[] = "open_terminal_here";
++
++const int EntryRole = Qt::UserRole;
++// Whether the entry can be among the service menus and plugins of ServicesEntry
++const int ServiceEntryRole = Qt::UserRole + 1;
++
++/**
++ * The order list, where only service menu actions and plugins go into or out of the item of
++ * ServicesEntry. Its children keep Dolphin's order in the menu, so they stay sorted by name.
++ */
++class OrderTree : public QTreeWidget
++{
++public:
++    using QTreeWidget::QTreeWidget;
++
++    std::function<void()> moved;
++
++protected:
++    void dragMoveEvent(QDragMoveEvent *event) override
++    {
++        QTreeWidget::dragMoveEvent(event);
++        if (!canDrop(event->position().toPoint())) {
++            event->ignore();
++        }
++    }
++
++    void dropEvent(QDropEvent *event) override
++    {
++        if (!canDrop(event->position().toPoint())) {
++            event->ignore();
++            stopAutoScroll();
++            setState(NoState);
++            return;
++        }
++        // The moved item stays the current one.
++        QTreeWidgetItem *item = currentItem();
++        QTreeWidget::dropEvent(event);
++        setCurrentItem(item);
++        moved();
++    }
++
++private:
++    bool canDrop(const QPoint &pos) const
++    {
++        const QTreeWidgetItem *target = itemAt(pos);
++        const QTreeWidgetItem *parent = target && dropIndicatorPosition() != OnItem ? target->parent() : target;
++        return !parent || currentItem()->data(0, ServiceEntryRole).toBool();
++    }
++};
+ }
+ 
+ ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionCollection *actions, const QStringList &actionIds)
+@@ -52,8 +110,24 @@ ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionC
+     , m_enabledVcsPlugins()
+     , m_actions(actions)
+     , m_actionIds(actionIds)
++    , m_orderTree(nullptr)
++    , m_servicesItem(nullptr)
+ {
+-    QVBoxLayout *topLayout = new QVBoxLayout(this);
++    QVBoxLayout *pageLayout = new QVBoxLayout(this);
++    pageLayout->setContentsMargins(0, 0, 0, 0);
++    auto *tabWidget = new QTabWidget(this);
++    tabWidget->setDocumentMode(true);
++    tabWidget->tabBar()->setExpanding(true);
++    pageLayout->addWidget(tabWidget);
++
++    auto *entriesTab = new QWidget(tabWidget);
++    tabWidget->addTab(entriesTab, i18nc("@title:tab Which entries the context menu shows", "Entries"));
++    // The order list names most entries by the window's actions.
++    if (m_actions) {
++        tabWidget->addTab(createOrderTab(), i18nc("@title:tab Order of the context menu", "Order"));
++    }
++
++    QVBoxLayout *topLayout = new QVBoxLayout(entriesTab);
+ 
+     auto *searchLayout = new QHBoxLayout();
+     m_searchLineEdit = new QLineEdit(this);
+@@ -70,6 +144,9 @@ ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionC
+         if (!changedEntries.isEmpty()) {
+             m_serviceModel->clear();
+             loadServices();
++            if (m_orderTree) {
++                loadOrder(order());
++            }
+         }
+     });
+     searchLayout->addWidget(downloadButton);
+@@ -206,6 +283,27 @@ void ContextMenuSettingsPage::applySettings()
+         VersionControlSettings::setEnabledPlugins(enabledPlugins);
+         VersionControlSettings::self()->save();
+     }
++
++    if (m_orderTree) {
++        // The list leaves out entries that are unknown here, such as Ark's when it isn't
++        // installed, so the default order shows without them. Keep following the default then.
++        KConfigSkeletonItem *orderItem = ContextMenuSettings::self()->findItem(QStringLiteral("ItemOrder"));
++        QStringList defaultOrder;
++        const QStringList defaultEntries = orderItem->getDefault().toStringList();
++        for (const QString &entry : defaultEntries) {
++            QTreeWidgetItem *item = createOrderItem(entry);
++            if (item) {
++                defaultOrder << entry;
++                delete item;
++            }
++        }
++        if (order() == defaultOrder) {
++            orderItem->setDefault();
++        } else {
++            ContextMenuSettings::setItemOrder(order());
++        }
++        ContextMenuSettings::self()->save();
++    }
+ }
+ 
+ void ContextMenuSettingsPage::restoreDefaults()
+@@ -218,6 +316,10 @@ void ContextMenuSettingsPage::restoreDefaults()
+             !service.startsWith(VersionControlServicePrefix) && service != QLatin1String(DeleteService) && service != QLatin1String(CopyToMoveToService);
+         m_serviceModel->setData(index, checked ? Qt::Checked : Qt::Unchecked, Qt::CheckStateRole);
+     }
++
++    if (m_orderTree) {
++        loadOrder(ContextMenuSettings::self()->findItem(QStringLiteral("ItemOrder"))->getDefault().toStringList());
++    }
+ }
+ 
+ void ContextMenuSettingsPage::showEvent(QShowEvent *event)
+@@ -259,6 +361,10 @@ void ContextMenuSettingsPage::showEvent(QShowEvent *event)
+ 
+         m_sortModel->sort(Qt::DisplayRole);
+ 
++        if (m_orderTree) {
++            loadOrder(ContextMenuSettings::itemOrder());
++        }
++
+         m_initialized = true;
+     }
+     SettingsPageBase::showEvent(event);
+@@ -348,4 +454,208 @@ void ContextMenuSettingsPage::addRow(const QString &icon, const QString &text, c
+     m_serviceModel->setData(index, fileName, Qt::ToolTipRole);
+ }
+ 
++QWidget *ContextMenuSettingsPage::createOrderTab()
++{
++    auto *orderTab = new QWidget(this);
++    auto *layout = new QGridLayout(orderTab);
++
++    auto *hint = new QLabel(i18nc("@info", "Drag the entries into the order of the context menu of files and folders. An entry shows where it applies."),
++                            orderTab);
++    hint->setWordWrap(true);
++    layout->addWidget(hint, 0, 0, 1, 2);
++
++    auto *tree = new OrderTree(orderTab);
++    tree->setHeaderHidden(true);
++    tree->setRootIsDecorated(false);
++    tree->setItemsExpandable(false);
++    tree->setDragDropMode(QAbstractItemView::InternalMove);
++    tree->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
++    tree->moved = [this]() {
++        m_servicesItem->sortChildren(0, Qt::AscendingOrder);
++        m_orderTree->expandAll();
++        Q_EMIT changed();
++    };
++    m_orderTree = tree;
++    layout->addWidget(tree, 1, 0, 5, 1);
++
++    auto *moveUpButton = new QPushButton(QIcon::fromTheme(QStringLiteral("go-up")), i18nc("@action:button", "Move Up"), orderTab);
++    connect(moveUpButton, &QPushButton::clicked, this, [this]() {
++        moveOrderItem(-1);
++    });
++    layout->addWidget(moveUpButton, 1, 1);
++
++    auto *moveDownButton = new QPushButton(QIcon::fromTheme(QStringLiteral("go-down")), i18nc("@action:button", "Move Down"), orderTab);
++    connect(moveDownButton, &QPushButton::clicked, this, [this]() {
++        moveOrderItem(1);
++    });
++    layout->addWidget(moveDownButton, 2, 1);
++
++    auto *addSeparatorButton = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")), i18nc("@action:button", "Add Separator"), orderTab);
++    connect(addSeparatorButton, &QPushButton::clicked, this, [this]() {
++        // Below the current entry, or below the group that it is in
++        QTreeWidgetItem *current = m_orderTree->currentItem();
++        if (current && current->parent()) {
++            current = current->parent();
++        }
++        const int index = current ? m_orderTree->indexOfTopLevelItem(current) + 1 : m_orderTree->topLevelItemCount();
++        QTreeWidgetItem *separator = createOrderItem(QLatin1String(SeparatorEntry));
++        m_orderTree->insertTopLevelItem(index, separator);
++        m_orderTree->setCurrentItem(separator);
++        Q_EMIT changed();
++    });
++    layout->addWidget(addSeparatorButton, 3, 1);
++
++    auto *removeSeparatorButton =
++        new QPushButton(QIcon::fromTheme(QStringLiteral("list-remove")), i18nc("@action:button", "Remove Separator"), orderTab);
++    connect(removeSeparatorButton, &QPushButton::clicked, this, [this]() {
++        delete m_orderTree->currentItem();
++        Q_EMIT changed();
++    });
++    layout->addWidget(removeSeparatorButton, 4, 1);
++    layout->setRowStretch(5, 1);
++
++    auto updateButtons = [=](const QTreeWidgetItem *current) {
++        moveUpButton->setEnabled(current);
++        moveDownButton->setEnabled(current);
++        removeSeparatorButton->setEnabled(current && current->data(0, EntryRole) == QLatin1String(SeparatorEntry));
++    };
++    connect(tree, &QTreeWidget::currentItemChanged, this, updateButtons);
++    updateButtons(nullptr);
++
++    return orderTab;
++}
++
++void ContextMenuSettingsPage::loadOrder(const QStringList &order)
++{
++    m_orderTree->clear();
++    m_servicesItem = nullptr;
++    for (const QString &entry : order) {
++        QTreeWidgetItem *item = createOrderItem(entry);
++        if (item) {
++            m_orderTree->addTopLevelItem(item);
++            if (entry == QLatin1String(ServicesEntry)) {
++                m_servicesItem = item;
++            }
++        }
++    }
++    if (!m_servicesItem) {
++        m_servicesItem = createOrderItem(QLatin1String(ServicesEntry));
++        m_orderTree->addTopLevelItem(m_servicesItem);
++    }
++
++    // The service menus and plugins that the order doesn't place on their own, and "Open Terminal
++    // Here", which Dolphin shows among them
++    for (int i = 0; i < m_serviceModel->rowCount(); ++i) {
++        const QString service = m_serviceModel->data(m_serviceModel->index(i, 0), ServiceModel::DesktopEntryNameRole).toString();
++        QTreeWidgetItem *item = order.contains(service) ? nullptr : createOrderItem(service);
++        if (item && item->data(0, ServiceEntryRole).toBool()) {
++            m_servicesItem->addChild(item);
++        } else {
++            delete item;
++        }
++    }
++    m_servicesItem->sortChildren(0, Qt::AscendingOrder);
++    m_orderTree->expandAll();
++}
++
++QStringList ContextMenuSettingsPage::order() const
++{
++    QStringList order;
++    for (int i = 0; i < m_orderTree->topLevelItemCount(); ++i) {
++        order << m_orderTree->topLevelItem(i)->data(0, EntryRole).toString();
++    }
++    return order;
++}
++
++QTreeWidgetItem *ContextMenuSettingsPage::createOrderItem(const QString &entry) const
++{
++    auto *item = new QTreeWidgetItem();
++    item->setData(0, EntryRole, entry);
++    item->setFlags(Qt::ItemIsSelectable | Qt::ItemIsEnabled | Qt::ItemIsDragEnabled);
++    QString icon;
++    if (entry == QLatin1String(SeparatorEntry)) {
++        item->setText(0, i18nc("@item:inlistbox A line between groups of a menu", "Separator"));
++        QFont font = item->font(0);
++        font.setItalic(true);
++        item->setFont(0, font);
++        item->setForeground(0, palette().placeholderText());
++    } else if (entry == QLatin1String("_open_with")) {
++        item->setText(0, i18nc("@item:inlistbox", "Open With"));
++        icon = QStringLiteral("system-run");
++    } else if (entry == QLatin1String("_create_new")) {
++        item->setText(0, i18nc("@title:menu Create new folder, file, link, etc.", "Create New"));
++        icon = QStringLiteral("list-add");
++    } else if (entry == QLatin1String("_open_path")) {
++        item->setText(0, i18nc("@action:inmenu", "Open Path"));
++        item->setToolTip(0, i18nc("@info:tooltip", "In search results and recent files"));
++        icon = QStringLiteral("document-open-folder");
++    } else if (entry == QLatin1String(ServicesEntry)) {
++        item->setText(0, i18nc("@item:inlistbox", "Other Actions"));
++        item->setToolTip(0,
++                         i18nc("@info:tooltip",
++                               "The service menus and plugins that you don't place on their own, in Dolphin's order. "
++                               "Drag one out of this group to place it."));
++        item->setFlags(item->flags() | Qt::ItemIsDropEnabled);
++        icon = QStringLiteral("view-more-symbolic");
++    } else if (entry == QLatin1String("_version_control")) {
++        item->setText(0, i18nc("@item:inlistbox", "Version Control"));
++        icon = QStringLiteral("code-class");
++    } else if (entry == QLatin1String(CopyToMoveToService)) {
++        item->setText(0, i18nc("@option:check", "'Copy To' and 'Move To' commands"));
++        icon = QStringLiteral("edit-copy");
++    } else if (entry == QLatin1String(DeleteService)) {
++        item->setText(0, i18nc("@item:inlistbox", "Move to Trash or Delete"));
++        icon = QStringLiteral("edit-delete");
++    } else if (const QAction *action = m_actions->action(entry)) {
++        item->setText(0, KLocalizedString::removeAcceleratorMarker(action->text()));
++        item->setData(0, ServiceEntryRole, entry == QLatin1String(OpenTerminalEntry));
++        icon = action->icon().name();
++    } else {
++        // A service menu action or plugin, named as the entries tab names it
++        const QModelIndexList found = m_serviceModel->match(m_serviceModel->index(0, 0), ServiceModel::DesktopEntryNameRole, entry, 1, Qt::MatchExactly);
++        if (found.isEmpty() || entry.startsWith(QLatin1String(VersionControlServicePrefix))) {
++            delete item;
++            return nullptr;
++        }
++        item->setText(0, found.first().data(Qt::DisplayRole).toString());
++        item->setToolTip(0, found.first().data(Qt::ToolTipRole).toString());
++        item->setData(0, ServiceEntryRole, true);
++        item->setIcon(0, found.first().data(Qt::DecorationRole).value<QIcon>());
++        return item;
++    }
++    item->setIcon(0, QIcon::fromTheme(icon));
++    return item;
++}
++
++void ContextMenuSettingsPage::moveOrderItem(int step)
++{
++    QTreeWidgetItem *item = m_orderTree->currentItem();
++    if (!item) {
++        return;
++    }
++    if (item->parent()) {
++        // A member of the service menus and plugins leaves their group, above or below it.
++        const int index = m_orderTree->indexOfTopLevelItem(m_servicesItem) + (step > 0 ? 1 : 0);
++        m_servicesItem->removeChild(item);
++        m_orderTree->insertTopLevelItem(index, item);
++    } else {
++        const int index = m_orderTree->indexOfTopLevelItem(item);
++        if (index + step < 0 || index + step >= m_orderTree->topLevelItemCount()) {
++            return;
++        }
++        const bool intoServices = m_orderTree->topLevelItem(index + step) == m_servicesItem && item->data(0, ServiceEntryRole).toBool();
++        m_orderTree->takeTopLevelItem(index);
++        if (intoServices) {
++            // A service menu action or plugin joins the group on its way past it.
++            m_servicesItem->addChild(item);
++            m_servicesItem->sortChildren(0, Qt::AscendingOrder);
++        } else {
++            m_orderTree->insertTopLevelItem(index + step, item);
++        }
++    }
++    m_orderTree->expandAll();
++    m_orderTree->setCurrentItem(item);
++    Q_EMIT changed();
++}
++
+ #include "moc_contextmenusettingspage.cpp"
+diff --git a/src/settings/contextmenu/contextmenusettingspage.h b/src/settings/contextmenu/contextmenusettingspage.h
+index 2cf571b..aa92e24 100644
+--- a/src/settings/contextmenu/contextmenusettingspage.h
++++ b/src/settings/contextmenu/contextmenusettingspage.h
+@@ -16,6 +16,8 @@ class QListView;
+ class QSortFilterProxyModel;
+ class ServiceModel;
+ class QLineEdit;
++class QTreeWidget;
++class QTreeWidgetItem;
+ 
+ /**
+  * @brief Configurations for services in the context menu.
+@@ -58,6 +60,31 @@ private:
+     bool entryVisible(const QString &id);
+     void setEntryVisible(const QString &id, bool visible);
+ 
++    /**
++     * Creates the tab that orders the context menu of items.
++     */
++    QWidget *createOrderTab();
++
++    /**
++     * Fills the order list from an order such as ContextMenuSettings::itemOrder().
++     */
++    void loadOrder(const QStringList &order);
++
++    /**
++     * Returns the order that the order list shows.
++     */
++    QStringList order() const;
++
++    /**
++     * Returns an item of the order list, or nullptr for an entry that is unknown here.
++     */
++    QTreeWidgetItem *createOrderItem(const QString &entry) const;
++
++    /**
++     * Moves the current item of the order list one step up (-1) or down (1).
++     */
++    void moveOrderItem(int step);
++
+ private:
+     bool m_initialized;
+     ServiceModel *m_serviceModel;
+@@ -67,6 +94,8 @@ private:
+     QStringList m_enabledVcsPlugins;
+     const KActionCollection *m_actions;
+     const QStringList m_actionIds;
++    QTreeWidget *m_orderTree;
++    QTreeWidgetItem *m_servicesItem;
+ };
+ 
+ #endif

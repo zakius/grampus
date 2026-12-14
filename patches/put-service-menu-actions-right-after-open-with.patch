@@ -3,17 +3,35 @@ From: zakius <2071503+zakius@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 11:51:21 +0100
 Subject: [PATCH] Put service menu actions right after Open With
 
+An item's context menu takes its order from ContextMenu/ItemOrder in
+grampusrc, a list of entries with "-" for a separator. Its default puts
+the service menus right after the first group, Ark's Compress and Extract
+in that group, and "Copy To" and "Move To" after the service menus, as
+"Send to" is on Windows 10. Cut, Copy, Rename and Delete come after.
+
+A service menu action or plugin that the list names comes on its own at
+its place; the others stay together where "_services" is.
+
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- src/dolphincontextmenu.cpp | 43 +++++++++++++++++++++++++++++++++++---
- src/dolphincontextmenu.h   |  5 +++++
- 2 files changed, 45 insertions(+), 3 deletions(-)
+ src/dolphincontextmenu.cpp                    | 249 ++++++++++--------
+ src/dolphincontextmenu.h                      |  13 +-
+ src/settings/dolphin_contextmenusettings.kcfg |   7 +
+ 3 files changed, 157 insertions(+), 112 deletions(-)
 
 diff --git a/src/dolphincontextmenu.cpp b/src/dolphincontextmenu.cpp
-index b9b6edd..de1ea0e 100644
+index b9b6edd..4d07481 100644
 --- a/src/dolphincontextmenu.cpp
 +++ b/src/dolphincontextmenu.cpp
-@@ -28,6 +28,7 @@
+@@ -19,6 +19,7 @@
+ #include "views/dolphinview.h"
+ 
+ #include <KActionCollection>
++#include <KDesktopFileAction>
+ #include <KFileItemListProperties>
+ #include <KHamburgerMenu>
+ #include <KIO/EmptyTrashJob>
+@@ -28,6 +29,7 @@
  #include <KJobWidgets>
  #include <KLocalizedString>
  #include <KNewFileMenu>
@@ -21,119 +39,364 @@ index b9b6edd..de1ea0e 100644
  #include <KStandardAction>
  
  #include <QApplication>
-@@ -35,6 +36,9 @@
- #include <QKeyEvent>
- #include <QAction>
+@@ -198,23 +200,9 @@ void DolphinContextMenu::addTrashItemContextMenu()
+     addAction(m_mainWindow->actionCollection()->action(QStringLiteral("properties")));
+ }
  
-+// Ark's "Compress" and "Extract" plugins, which come right after "Open With" in an item's menu.
-+static const QStringList archivePlugins = {QStringLiteral("compressfileitemaction"), QStringLiteral("extractfileitemaction")};
-+
- DolphinContextMenu::DolphinContextMenu(DolphinMainWindow *parent,
-                                        const KFileItem &fileInfo,
-                                        const KFileItemList &selectedItems,
-@@ -215,6 +219,7 @@ void DolphinContextMenu::addDirectoryItemContextMenu()
- 
-     // Insert 'Open With' entries
-     addOpenWithActions();
-+    addArchiveActions();
+-void DolphinContextMenu::addDirectoryItemContextMenu()
++void DolphinContextMenu::addCreateNewMenu()
+ {
+-    // insert 'Open in new window' and 'Open in new tab' entries
+     const KFileItemListProperties &selectedItemsProps = selectedItemsProperties();
+-    if (ContextMenuSettings::showOpenInNewTab()) {
+-        addAction(m_mainWindow->actionCollection()->action(QStringLiteral("open_in_new_tab")));
+-    }
+-    if (ContextMenuSettings::showOpenInNewWindow()) {
+-        addAction(m_mainWindow->actionCollection()->action(QStringLiteral("open_in_new_window")));
+-    }
+-
+-    if (ContextMenuSettings::showOpenInSplitView()) {
+-        addAction(m_mainWindow->actionCollection()->action(QStringLiteral("open_in_split_view")));
+-    }
+-
+-    // Insert 'Open With' entries
+-    addOpenWithActions();
  
      // set up 'Create New' menu
      QAction *newDirAction = m_mainWindow->actionCollection()->action(QStringLiteral("create_subdir"));
-@@ -278,6 +283,7 @@ void DolphinContextMenu::addItemContextMenu()
-             addDirectoryItemContextMenu();
-         } else if (m_context & TimelineContext || m_context & SearchContext || m_context & RecentlyUsedContext) {
-             addOpenWithActions();
-+            addArchiveActions();
+@@ -236,8 +224,6 @@ void DolphinContextMenu::addDirectoryItemContextMenu()
+     menu->setTitle(i18nc("@title:menu Create new folder, file, link, etc.", "Create New"));
+     menu->setIcon(QIcon::fromTheme(QStringLiteral("list-add")));
+     addMenu(menu);
+-
+-    addSeparator();
+ }
  
-             addOpenParentFolderActions();
+ void DolphinContextMenu::addOpenParentFolderActions()
+@@ -267,74 +253,148 @@ void DolphinContextMenu::addItemContextMenu()
+ {
+     Q_ASSERT(!m_fileInfo.isNull());
  
-@@ -285,6 +291,7 @@ void DolphinContextMenu::addItemContextMenu()
-         } else {
-             // Insert 'Open With" entries
-             addOpenWithActions();
-+            addArchiveActions();
++    const KActionCollection *collection = m_mainWindow->actionCollection();
+     const KFileItemListProperties &selectedItemsProps = selectedItemsProperties();
+     // This is updated live in DolphinMainWindow::slotSelectionChanged but there can
+     // be situations where there are no selected items.
+     m_fileItemActions->setItemListProperties(selectedItemsProps);
+ 
+-    if (m_selectedItems.count() == 1) {
+-        // single files
+-        if (m_fileInfo.isDir()) {
+-            addDirectoryItemContextMenu();
+-        } else if (m_context & TimelineContext || m_context & SearchContext || m_context & RecentlyUsedContext) {
+-            addOpenWithActions();
+-
+-            addOpenParentFolderActions();
+-
+-            addSeparator();
+-        } else {
+-            // Insert 'Open With" entries
+-            addOpenWithActions();
++    const bool isSingle = m_selectedItems.count() == 1;
++    const bool isSingleDir = isSingle && m_fileInfo.isDir();
++    bool selectionHasOnlyDirs = true;
++    for (const auto &item : std::as_const(m_selectedItems)) {
++        const QUrl &url = DolphinView::openItemAsFolderUrl(item);
++        if (url.isEmpty()) {
++            selectionHasOnlyDirs = false;
++            break;
          }
-         if (m_fileInfo.isLink()) {
-             addAction(m_mainWindow->actionCollection()->action(QStringLiteral("show_target")));
-@@ -307,10 +314,12 @@ void DolphinContextMenu::addItemContextMenu()
+-        if (m_fileInfo.isLink()) {
+-            addAction(m_mainWindow->actionCollection()->action(QStringLiteral("show_target")));
+-            addSeparator();
+-        }
+-    } else {
+-        // multiple files
+-        bool selectionHasOnlyDirs = true;
+-        for (const auto &item : std::as_const(m_selectedItems)) {
+-            const QUrl &url = DolphinView::openItemAsFolderUrl(item);
+-            if (url.isEmpty()) {
+-                selectionHasOnlyDirs = false;
+-                break;
++    }
++
++    // Adds a plugin or service menu action that the order places on its own. KFileItemActions can
++    // only leave entries out, so a plugin comes with all other plugins left out, and a service menu
++    // action is taken from a menu of all of them.
++    QStringList pluginIds;
++    QMenu serviceMenus;
++    QList<QAction *> serviceActions;
++    bool servicesLoaded = false;
++    auto addServiceEntry = [&](const QString &id) {
++        if (pluginIds.isEmpty()) {
++            const QList<KPluginMetaData> plugins = KPluginMetaData::findPlugins(QStringLiteral("kf6/kfileitemaction"));
++            for (const KPluginMetaData &plugin : plugins) {
++                pluginIds << plugin.pluginId();
+             }
          }
-         // Insert 'Open With" entries
-         addOpenWithActions();
-+        addArchiveActions();
-     }
- 
+-
+-        if (selectionHasOnlyDirs && ContextMenuSettings::showOpenInNewTab()) {
+-            // insert 'Open in new tab' entry
+-            addAction(m_mainWindow->actionCollection()->action(QStringLiteral("open_in_new_tabs")));
++        if (pluginIds.contains(id)) {
++            QStringList otherPlugins = pluginIds;
++            otherPlugins.removeOne(id);
++            m_fileItemActions->addActionsTo(this, KFileItemActions::MenuActionSource::Plugins, {}, otherPlugins);
++            return;
+         }
+-        // Insert 'Open With" entries
+-        addOpenWithActions();
+-    }
+-
 -    insertDefaultItemActions(selectedItemsProps);
 -
-+    // Service menus come right after the first group, next to the cursor, and "Copy To" and
-+    // "Move To" follow them, as "Send to" does on Windows 10.
-+    // Cut, Copy, Rename and Delete come after.
-     addAdditionalActions(selectedItemsProps);
+-    addAdditionalActions(selectedItemsProps);
+-
+-    // insert 'Copy To' and 'Move To' sub menus
+-    if (ContextMenuSettings::showCopyMoveMenu()) {
+-        m_copyToMenu.setUrls(m_selectedItems.urlList());
+-        m_copyToMenu.setReadOnly(!selectedItemsProps.supportsWriting());
+-        m_copyToMenu.setAutoErrorHandlingEnabled(true);
+-        m_copyToMenu.addActionsTo(this);
+-    }
+-
+-    if (m_mainWindow->isSplitViewEnabledInCurrentTab()) {
+-        if (ContextMenuSettings::showCopyToOtherSplitView()) {
+-            addAction(m_mainWindow->actionCollection()->action(QStringLiteral("copy_to_inactive_split_view")));
++        if (!servicesLoaded) {
++            m_fileItemActions->addActionsTo(&serviceMenus, KFileItemActions::MenuActionSource::Services);
++            serviceActions = serviceMenus.actions();
++            for (const QMenu *menu : serviceMenus.findChildren<QMenu *>()) {
++                serviceActions += menu->actions();
++            }
++            servicesLoaded = true;
+         }
++        for (QAction *action : std::as_const(serviceActions)) {
++            if (action->data().value<KDesktopFileAction>().actionsKey() == id) {
++                addAction(action);
++            }
++        }
++    };
  
-     // insert 'Copy To' and 'Move To' sub menus
-@@ -331,6 +340,9 @@ void DolphinContextMenu::addItemContextMenu()
+-        if (ContextMenuSettings::showMoveToOtherSplitView()) {
+-            addAction(m_mainWindow->actionCollection()->action(QStringLiteral("move_to_inactive_split_view")));
++    // The entries come in the order of the settings, where "-" is a separator. An entry that
++    // doesn't apply to the selected items adds nothing.
++    const QStringList order = ContextMenuSettings::itemOrder();
++    for (const QString &entry : order) {
++        if (entry == QLatin1String("-")) {
++            addSeparator();
++        } else if (entry == QLatin1String("open_in_new_tab")) {
++            if (ContextMenuSettings::showOpenInNewTab() && isSingleDir) {
++                addAction(collection->action(QStringLiteral("open_in_new_tab")));
++            } else if (ContextMenuSettings::showOpenInNewTab() && !isSingle && selectionHasOnlyDirs) {
++                addAction(collection->action(QStringLiteral("open_in_new_tabs")));
++            }
++        } else if (entry == QLatin1String("open_in_new_window")) {
++            if (ContextMenuSettings::showOpenInNewWindow() && isSingleDir) {
++                addAction(collection->action(QStringLiteral("open_in_new_window")));
++            }
++        } else if (entry == QLatin1String("open_in_split_view")) {
++            if (ContextMenuSettings::showOpenInSplitView() && isSingleDir) {
++                addAction(collection->action(QStringLiteral("open_in_split_view")));
++            }
++        } else if (entry == QLatin1String("_open_with")) {
++            addOpenWithActions();
++            // The order has the separators, so leave out the one that "Open With" ends with.
++            if (!actions().isEmpty() && actions().last()->isSeparator()) {
++                removeAction(actions().last());
++            }
++        } else if (entry == QLatin1String("_create_new")) {
++            if (isSingleDir) {
++                addCreateNewMenu();
++            }
++        } else if (entry == QLatin1String("_open_path")) {
++            if (isSingle && !m_fileInfo.isDir() && (m_context & TimelineContext || m_context & SearchContext || m_context & RecentlyUsedContext)) {
++                addOpenParentFolderActions();
++            }
++        } else if (entry == QLatin1String("show_target")) {
++            if (isSingle && m_fileInfo.isLink()) {
++                addAction(collection->action(QStringLiteral("show_target")));
++            }
++        } else if (entry == QLatin1String("_services")) {
++            // The service menus and plugins that the order doesn't place on their own
++            addAdditionalActions(selectedItemsProps, order);
++        } else if (entry == QLatin1String("open_terminal_here")) {
++            if (selectedItemsProps.isLocal() && selectedItemsProps.isDirectory() && ContextMenuSettings::showOpenTerminal()) {
++                addAction(collection->action(QStringLiteral("open_terminal_here")));
++            }
++        } else if (entry == QLatin1String("_version_control")) {
++            addVersionControlActions();
++        } else if (entry == QLatin1String("_copy_to_move_to")) {
++            if (ContextMenuSettings::showCopyMoveMenu()) {
++                m_copyToMenu.setUrls(m_selectedItems.urlList());
++                m_copyToMenu.setReadOnly(!selectedItemsProps.supportsWriting());
++                m_copyToMenu.setAutoErrorHandlingEnabled(true);
++                m_copyToMenu.addActionsTo(this);
++            }
++        } else if (entry == QLatin1String("copy_to_inactive_split_view")) {
++            if (m_mainWindow->isSplitViewEnabledInCurrentTab() && ContextMenuSettings::showCopyToOtherSplitView()) {
++                addAction(collection->action(QStringLiteral("copy_to_inactive_split_view")));
++            }
++        } else if (entry == QLatin1String("move_to_inactive_split_view")) {
++            if (m_mainWindow->isSplitViewEnabledInCurrentTab() && ContextMenuSettings::showMoveToOtherSplitView()) {
++                addAction(collection->action(QStringLiteral("move_to_inactive_split_view")));
++            }
++        } else if (entry == QLatin1String("edit_cut") || entry == QLatin1String("edit_copy") || entry == QLatin1String("renamefile")
++                   || entry == QLatin1String("properties")) {
++            addAction(collection->action(entry));
++        } else if (entry == QLatin1String("copy_location")) {
++            if (ContextMenuSettings::showCopyLocation()) {
++                QAction *copyPathAction = collection->action(QStringLiteral("copy_location"));
++                copyPathAction->setEnabled(isSingle);
++                addAction(copyPathAction);
++            }
++        } else if (entry == QLatin1String("edit_paste")) {
++            QAction *pasteAction = createPasteAction();
++            if (pasteAction) {
++                addAction(pasteAction);
++            }
++        } else if (entry == QLatin1String("duplicate")) {
++            if (ContextMenuSettings::showDuplicateHere()) {
++                addAction(collection->action(QStringLiteral("duplicate")));
++            }
++        } else if (entry == QLatin1String("add_to_places")) {
++            if (ContextMenuSettings::showAddToPlaces() && isSingleDir && !placeExists(m_fileInfo.url())) {
++                addAction(collection->action(QStringLiteral("add_to_places")));
++            }
++        } else if (entry == QLatin1String("_delete")) {
++            addRemoveActions(selectedItemsProps);
++        } else {
++            addServiceEntry(entry);
          }
      }
+-
+-    // insert 'Properties...' entry
+-    addSeparator();
+-    QAction *propertiesAction = m_mainWindow->actionCollection()->action(QStringLiteral("properties"));
+-    addAction(propertiesAction);
+ }
  
-+    addSeparator();
-+    insertDefaultItemActions(selectedItemsProps);
-+
-     // insert 'Properties...' entry
+ void DolphinContextMenu::addViewportContextMenu()
+@@ -375,6 +435,7 @@ void DolphinContextMenu::addViewportContextMenu()
+     }
+ 
+     addAdditionalActions(baseUrlProperties);
++    addVersionControlActions();
+ 
      addSeparator();
-     QAction *propertiesAction = m_mainWindow->actionCollection()->action(QStringLiteral("properties"));
-@@ -528,6 +540,27 @@ void DolphinContextMenu::addOpenWithActions()
+ 
+@@ -382,38 +443,8 @@ void DolphinContextMenu::addViewportContextMenu()
+     addAction(propertiesAction);
+ }
+ 
+-void DolphinContextMenu::insertDefaultItemActions(const KFileItemListProperties &properties)
++void DolphinContextMenu::addRemoveActions(const KFileItemListProperties &properties)
+ {
+-    const KActionCollection *collection = m_mainWindow->actionCollection();
+-
+-    // Insert 'Cut', 'Copy', 'Copy Location' and 'Paste'
+-    addAction(collection->action(KStandardAction::name(KStandardAction::Cut)));
+-    addAction(collection->action(KStandardAction::name(KStandardAction::Copy)));
+-    if (ContextMenuSettings::showCopyLocation()) {
+-        QAction *copyPathAction = collection->action(QStringLiteral("copy_location"));
+-        copyPathAction->setEnabled(m_selectedItems.size() == 1);
+-        addAction(copyPathAction);
+-    }
+-    QAction *pasteAction = createPasteAction();
+-    if (pasteAction) {
+-        addAction(pasteAction);
+-    }
+-
+-    // Insert 'Duplicate Here'
+-    if (ContextMenuSettings::showDuplicateHere()) {
+-        addAction(m_mainWindow->actionCollection()->action(QStringLiteral("duplicate")));
+-    }
+-
+-    // Insert 'Rename'
+-    addAction(collection->action(KStandardAction::name(KStandardAction::RenameFile)));
+-
+-    // Insert 'Add to Places' entry if appropriate
+-    if (ContextMenuSettings::showAddToPlaces() && m_selectedItems.count() == 1 && m_fileInfo.isDir() && !placeExists(m_fileInfo.url())) {
+-        addAction(m_mainWindow->actionCollection()->action(QStringLiteral("add_to_places")));
+-    }
+-
+-    addSeparator();
+-
+     // Insert 'Move to Trash' and/or 'Delete'
+     const bool showDeleteAction = (KSharedConfig::openConfig()->group(QStringLiteral("KDE")).readEntry("ShowDeleteCommand", false) || !properties.isLocal());
+     const bool showMoveToTrashAction = (properties.isLocal() && properties.supportsMoving());
+@@ -528,16 +559,18 @@ void DolphinContextMenu::addOpenWithActions()
      }
  }
  
-+void DolphinContextMenu::addArchiveActions()
-+{
-+    // KFileItemActions can only leave plugins out, so leave out all but Ark's.
-+    QStringList otherPlugins;
-+    const QList<KPluginMetaData> plugins = KPluginMetaData::findPlugins(QStringLiteral("kf6/kfileitemaction"));
-+    for (const KPluginMetaData &plugin : plugins) {
-+        if (!archivePlugins.contains(plugin.pluginId())) {
-+            otherPlugins << plugin.pluginId();
-+        }
-+    }
-+    QMenu archiveMenu;
-+    m_fileItemActions->addActionsTo(&archiveMenu, KFileItemActions::MenuActionSource::Plugins, {}, otherPlugins);
-+
-+    // Insert them above the separator that ends the "Open With" group, so they share its group.
-+    QAction *before = nullptr;
-+    if (!actions().isEmpty() && actions().last()->isSeparator()) {
-+        before = actions().last();
-+    }
-+    insertActions(before, archiveMenu.actions());
-+}
-+
- void DolphinContextMenu::addAdditionalActions(const KFileItemListProperties &props)
+-void DolphinContextMenu::addAdditionalActions(const KFileItemListProperties &props)
++void DolphinContextMenu::addAdditionalActions(const KFileItemListProperties &props, const QStringList &excludeList)
  {
-     addSeparator();
-@@ -536,7 +569,11 @@ void DolphinContextMenu::addAdditionalActions(const KFileItemListProperties &pro
-     if (props.isLocal() && props.isDirectory() && ContextMenuSettings::showOpenTerminal()) {
+-    addSeparator();
+-
+     QList<QAction *> additionalActions;
+-    if (props.isLocal() && props.isDirectory() && ContextMenuSettings::showOpenTerminal()) {
++    if (props.isLocal() && props.isDirectory() && ContextMenuSettings::showOpenTerminal()
++        && !excludeList.contains(QLatin1String("open_terminal_here"))) {
          additionalActions << m_mainWindow->actionCollection()->action(QStringLiteral("open_terminal_here"));
      }
 -    m_fileItemActions->addActionsTo(this, KFileItemActions::MenuActionSource::All, additionalActions);
-+    QStringList excludeList;
-+    if (m_context & ItemContext) {
-+        excludeList = archivePlugins;
-+    }
 +    m_fileItemActions->addActionsTo(this, KFileItemActions::MenuActionSource::All, additionalActions, excludeList);
++}
  
++void DolphinContextMenu::addVersionControlActions()
++{
      const DolphinView *view = m_mainWindow->activeViewContainer()->view();
      const QList<QAction *> versionControlActions = view->versionControlActions(m_selectedItems);
+     if (!versionControlActions.isEmpty()) {
 diff --git a/src/dolphincontextmenu.h b/src/dolphincontextmenu.h
-index b357fdd..b65920a 100644
+index b357fdd..ce2f101 100644
 --- a/src/dolphincontextmenu.h
 +++ b/src/dolphincontextmenu.h
-@@ -89,6 +89,11 @@ private:
-      */
+@@ -71,7 +71,10 @@ private:
+     void addItemContextMenu();
+     void addViewportContextMenu();
+ 
+-    void insertDefaultItemActions(const KFileItemListProperties &);
++    /**
++     * Adds "Move to Trash" and/or "Delete"
++     */
++    void addRemoveActions(const KFileItemListProperties &);
+ 
+     bool placeExists(const QUrl &url) const;
+ 
+@@ -90,12 +93,14 @@ private:
      void addOpenWithActions();
  
-+    /**
-+     * Adds Ark's "Compress" and "Extract" actions
-+     */
-+    void addArchiveActions();
-+
      /**
-      * Add services, custom actions, plugins and version control items to the menu
+-     * Add services, custom actions, plugins and version control items to the menu
++     * Add services, custom actions and plugins to the menu, except those in excludeList
       */
+-    void addAdditionalActions(const KFileItemListProperties &props);
++    void addAdditionalActions(const KFileItemListProperties &props, const QStringList &excludeList = {});
++
++    void addVersionControlActions();
+ 
+ private:
+-    void addDirectoryItemContextMenu();
++    void addCreateNewMenu();
+     void addOpenParentFolderActions();
+     void configureTrash();
+ 
+diff --git a/src/settings/dolphin_contextmenusettings.kcfg b/src/settings/dolphin_contextmenusettings.kcfg
+index 6e45d9b..595cbfc 100644
+--- a/src/settings/dolphin_contextmenusettings.kcfg
++++ b/src/settings/dolphin_contextmenusettings.kcfg
+@@ -54,5 +54,12 @@
+             <label>Show 'Move to other split view' in context menu.</label>
+             <default>true</default>
+         </entry>
++        <!-- The default puts service menus right after the first group, next to the cursor, and
++             "Copy To" and "Move To" after them, as "Send to" is on Windows 10, with Ark's Compress
++             and Extract in the first group. Cut, Copy, Rename and Delete come after. -->
++        <entry name="ItemOrder" type="StringList">
++            <label>Order of the entries in the context menu of items, "-" being a separator.</label>
++            <default>open_in_new_tab,open_in_new_window,open_in_split_view,_open_with,compressfileitemaction,extractfileitemaction,-,_create_new,-,_open_path,-,show_target,-,_services,_version_control,_copy_to_move_to,copy_to_inactive_split_view,move_to_inactive_split_view,-,edit_cut,edit_copy,copy_location,edit_paste,duplicate,renamefile,add_to_places,-,_delete,-,properties</default>
++        </entry>
+     </group>
+ </kcfg>

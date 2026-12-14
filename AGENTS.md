@@ -6,4 +6,6 @@ Edit in `work/src`, keep one change per commit, and run `./grampus export`. Neve
 
 Match Windows 10 Explorer when the user asks for Explorer behavior; the icon view also has a Windows XP layout. Change a setting's default rather than adding a setting. Keep each patch small: upstream changes the view code (`src/kitemviews/`) often, and every line there is a rebase conflict later.
 
+The context menu's Order tab (issue #3) is a setting on purpose: the owner chose it on 2026-12-14 as an exception to the rule above. Keep it, and don't take it as leave to add other settings; grampus's own order is the default of `ItemOrder` in `dolphin_contextmenusettings.kcfg`.
+
 Builds and scratch files belong under ignored `work/`.
