@@ -19,8 +19,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  src/settings/dolphin_iconsmodesettings.kcfg   |  9 +++
  src/settings/viewmodes/viewsettingstab.cpp    | 32 ++++++++++
  src/settings/viewmodes/viewsettingstab.h      |  2 +
- src/views/dolphinitemlistview.cpp             | 49 +++++++++++---
- 6 files changed, 148 insertions(+), 20 deletions(-)
+ src/views/dolphinitemlistview.cpp             | 51 ++++++++++++---
+ 6 files changed, 150 insertions(+), 20 deletions(-)
 
 diff --git a/src/kitemviews/kstandarditemlistwidget.cpp b/src/kitemviews/kstandarditemlistwidget.cpp
 index 484e0f5..365ad4d 100644
@@ -314,10 +314,10 @@ index 6ea7a3b..6c1931b 100644
      QComboBox *m_maxLinesBox;
      QRadioButton *m_entireRow;
 diff --git a/src/views/dolphinitemlistview.cpp b/src/views/dolphinitemlistview.cpp
-index 8745e4a..c3f5608 100644
+index 8745e4a..7b3e5e6 100644
 --- a/src/views/dolphinitemlistview.cpp
 +++ b/src/views/dolphinitemlistview.cpp
-@@ -208,17 +208,50 @@ void DolphinItemListView::updateGridSize()
+@@ -208,17 +208,52 @@ void DolphinItemListView::updateGridSize()
  
      switch (itemLayout()) {
      case KFileItemListView::IconsLayout: {
@@ -340,6 +340,8 @@ index 8745e4a..c3f5608 100644
 +            verticalMargin = padding * 6;
 +            break;
 +        }
++        // The default, also for a value in the settings that names no layout
++        default:
 +        case IconsModeSettings::LayoutStyle::Windows: {
 +            // Windows 7 to 11: cells a little wider than the icon, and at least 10 characters
 +            // wide for small icons.
