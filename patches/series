@@ -17,3 +17,4 @@ look-up-the-size-unit-dialect-once-per-event-loop-turn.patch
 ask-placed-context-menu-plugins-for-their-actions-directly.patch
 give-context-menus-their-accelerators-before-they-open.patch
 keep-new-previews-after-previews-are-turned-back-on.patch
+order-the-drop-menu-in-the-settings.patch

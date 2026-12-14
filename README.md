@@ -9,7 +9,7 @@ Grampus is the genus of Risso's dolphin, and this is another kind of Dolphin. As
 ## What it changes
 
 - Context menus open when the right button is released, as on Windows.
-- A right-button drag asks whether to move, copy or link on drop.
+- A right-button drag asks whether to move, copy or link on drop. Settings → Context Menu → Order → Drag and Drop orders that menu.
 - Ark's Compress and Extract come in the first group, right after "Open With". The other service menu actions follow that group, near the cursor, as on Windows 10. "Copy To" and "Move To" follow, then Cut, Copy, Rename and Delete. Settings → Context Menu → Order changes this order: drag the entries, or move them with Move Up and Move Down. A service menu action or plugin taken out of "Other Actions" comes on its own where you put it.
 - It is its own app: separate program, library, D-Bus names, desktop entry and settings, so Dolphin stays installed and untouched.
 - The icon view lays out its grid as Explorer does. Settings → View → Icons → Layout picks which Explorer, and also sets the label width and number of lines that go with it:
