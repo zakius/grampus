@@ -1,0 +1,352 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zakius <2071503+zakius@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 18:50:48 +0100
+Subject: [PATCH] Order the drop menu in the settings
+
+The Order tab gets a Menu list that picks the context menu of files and
+folders or the menu that asks whether to move, copy or link on drop, as
+a right-button drag shows it. The drop menu's order is DropOrder, KIO's
+own order by default. KIO builds that menu and doesn't hand it out, so
+DragAndDropHelper finds it when the job says it is about to show and
+puts its entries in that order. The plugins' actions, such as Move Into
+New Folder, move together as "Other Actions".
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../contextmenu/contextmenusettingspage.cpp   | 97 ++++++++++++++++---
+ .../contextmenu/contextmenusettingspage.h     |  9 +-
+ src/settings/dolphin_contextmenusettings.kcfg |  5 +
+ src/views/draganddrophelper.cpp               | 63 ++++++++++++
+ 4 files changed, 156 insertions(+), 18 deletions(-)
+
+diff --git a/src/settings/contextmenu/contextmenusettingspage.cpp b/src/settings/contextmenu/contextmenusettingspage.cpp
+index aa38295..bf65607 100644
+--- a/src/settings/contextmenu/contextmenusettingspage.cpp
++++ b/src/settings/contextmenu/contextmenusettingspage.cpp
+@@ -26,6 +26,7 @@
+ #include <QtGlobal>
+ 
+ #include <QApplication>
++#include <QComboBox>
+ #include <QGridLayout>
+ #include <QLabel>
+ #include <QLineEdit>
+@@ -56,6 +57,14 @@ const int EntryRole = Qt::UserRole;
+ // Whether the entry can be among the service menus and plugins of ServicesEntry
+ const int ServiceEntryRole = Qt::UserRole + 1;
+ 
++/**
++ * Returns the setting of the order of the drop menu, or else of the context menu of items.
++ */
++KConfigSkeletonItem *orderSetting(bool drop)
++{
++    return ContextMenuSettings::self()->findItem(drop ? QStringLiteral("DropOrder") : QStringLiteral("ItemOrder"));
++}
++
+ /**
+  * The order list, where only service menu actions and plugins go into or out of the item of
+  * ServicesEntry. Its children keep Dolphin's order in the menu, so they stay sorted by name.
+@@ -112,6 +121,7 @@ ContextMenuSettingsPage::ContextMenuSettingsPage(QWidget *parent, const KActionC
+     , m_actionIds(actionIds)
+     , m_orderTree(nullptr)
+     , m_servicesItem(nullptr)
++    , m_dropOrderShown(false)
+ {
+     QVBoxLayout *pageLayout = new QVBoxLayout(this);
+     pageLayout->setContentsMargins(0, 0, 0, 0);
+@@ -287,12 +297,15 @@ void ContextMenuSettingsPage::applySettings()
+     }
+ 
+     if (m_orderTree) {
+-        // The default order isn't saved, so that it follows grampus's default.
+-        KConfigSkeletonItem *orderItem = ContextMenuSettings::self()->findItem(QStringLiteral("ItemOrder"));
+-        if (order() == orderItem->getDefault().toStringList()) {
+-            orderItem->setDefault();
+-        } else {
+-            ContextMenuSettings::setItemOrder(order());
++        for (const bool drop : {false, true}) {
++            // The default order isn't saved, so that it follows grampus's default.
++            KConfigSkeletonItem *setting = orderSetting(drop);
++            const QStringList menuOrder = drop == m_dropOrderShown ? order() : m_otherOrder;
++            if (menuOrder == setting->getDefault().toStringList()) {
++                setting->setDefault();
++            } else {
++                setting->setProperty(menuOrder);
++            }
+         }
+         ContextMenuSettings::self()->save();
+     }
+@@ -314,7 +327,8 @@ void ContextMenuSettingsPage::restoreDefaults()
+     }
+ 
+     if (m_orderTree) {
+-        loadOrder(ContextMenuSettings::self()->findItem(QStringLiteral("ItemOrder"))->getDefault().toStringList());
++        loadOrder(orderSetting(m_dropOrderShown)->getDefault().toStringList());
++        m_otherOrder = orderSetting(!m_dropOrderShown)->getDefault().toStringList();
+     }
+     Q_EMIT changed();
+ }
+@@ -336,6 +350,7 @@ void ContextMenuSettingsPage::initialize()
+ 
+     if (m_orderTree) {
+         loadOrder(ContextMenuSettings::itemOrder());
++        m_otherOrder = ContextMenuSettings::dropOrder();
+     }
+ 
+     m_initialized = true;
+@@ -469,10 +484,33 @@ QWidget *ContextMenuSettingsPage::createOrderTab()
+     auto *orderTab = new QWidget(this);
+     auto *layout = new QGridLayout(orderTab);
+ 
+-    auto *hint = new QLabel(i18nc("@info", "Drag the entries into the order of the context menu of files and folders. An entry shows where it applies."),
+-                            orderTab);
++    auto *menuLayout = new QHBoxLayout();
++    auto *menuLabel = new QLabel(i18nc("@label:listbox", "Menu:"), orderTab);
++    menuLayout->addWidget(menuLabel);
++    auto *menuComboBox = new QComboBox(orderTab);
++    menuComboBox->addItem(i18nc("@item:inlistbox The context menu of files and folders", "Files and Folders"));
++    menuComboBox->addItem(i18nc("@item:inlistbox The menu that asks whether to move, copy or link dropped items", "Drag and Drop"));
++    menuLabel->setBuddy(menuComboBox);
++    menuLayout->addWidget(menuComboBox);
++    menuLayout->addStretch();
++    layout->addLayout(menuLayout, 0, 0, 1, 2);
++
++    auto *hint = new QLabel(orderTab);
+     hint->setWordWrap(true);
+-    layout->addWidget(hint, 0, 0, 1, 2);
++    layout->addWidget(hint, 1, 0, 1, 2);
++    auto updateHint = [this, hint]() {
++        hint->setText(m_dropOrderShown
++                          ? i18nc("@info", "Drag the entries into the order of the menu that asks whether to move, copy or link what you drop.")
++                          : i18nc("@info", "Drag the entries into the order of the context menu of files and folders. An entry shows where it applies."));
++    };
++    updateHint();
++    connect(menuComboBox, &QComboBox::currentIndexChanged, this, [this, updateHint](int index) {
++        const QStringList shownOrder = order();
++        m_dropOrderShown = index == 1;
++        loadOrder(m_otherOrder);
++        m_otherOrder = shownOrder;
++        updateHint();
++    });
+ 
+     auto *tree = new OrderTree(orderTab);
+     tree->setHeaderHidden(true);
+@@ -486,19 +524,19 @@ QWidget *ContextMenuSettingsPage::createOrderTab()
+         Q_EMIT changed();
+     };
+     m_orderTree = tree;
+-    layout->addWidget(tree, 1, 0, 5, 1);
++    layout->addWidget(tree, 2, 0, 5, 1);
+ 
+     auto *moveUpButton = new QPushButton(QIcon::fromTheme(QStringLiteral("go-up")), i18nc("@action:button", "Move Up"), orderTab);
+     connect(moveUpButton, &QPushButton::clicked, this, [this]() {
+         moveOrderItem(-1);
+     });
+-    layout->addWidget(moveUpButton, 1, 1);
++    layout->addWidget(moveUpButton, 2, 1);
+ 
+     auto *moveDownButton = new QPushButton(QIcon::fromTheme(QStringLiteral("go-down")), i18nc("@action:button", "Move Down"), orderTab);
+     connect(moveDownButton, &QPushButton::clicked, this, [this]() {
+         moveOrderItem(1);
+     });
+-    layout->addWidget(moveDownButton, 2, 1);
++    layout->addWidget(moveDownButton, 3, 1);
+ 
+     auto *addSeparatorButton = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")), i18nc("@action:button", "Add Separator"), orderTab);
+     connect(addSeparatorButton, &QPushButton::clicked, this, [this]() {
+@@ -513,7 +551,7 @@ QWidget *ContextMenuSettingsPage::createOrderTab()
+         m_orderTree->setCurrentItem(separator);
+         Q_EMIT changed();
+     });
+-    layout->addWidget(addSeparatorButton, 3, 1);
++    layout->addWidget(addSeparatorButton, 4, 1);
+ 
+     auto *removeSeparatorButton =
+         new QPushButton(QIcon::fromTheme(QStringLiteral("list-remove")), i18nc("@action:button", "Remove Separator"), orderTab);
+@@ -521,8 +559,8 @@ QWidget *ContextMenuSettingsPage::createOrderTab()
+         delete m_orderTree->currentItem();
+         Q_EMIT changed();
+     });
+-    layout->addWidget(removeSeparatorButton, 4, 1);
+-    layout->setRowStretch(5, 1);
++    layout->addWidget(removeSeparatorButton, 5, 1);
++    layout->setRowStretch(6, 1);
+ 
+     auto updateButtons = [=](const QTreeWidgetItem *current) {
+         moveUpButton->setEnabled(current);
+@@ -558,6 +596,11 @@ void ContextMenuSettingsPage::loadOrder(const QStringList &order)
+         m_orderTree->addTopLevelItem(m_servicesItem);
+     }
+ 
++    // The drop menu's plugins aren't known here, so its "Other Actions" stays a single entry.
++    if (m_dropOrderShown) {
++        return;
++    }
++
+     // The service menus and plugins that the order doesn't place on their own, and "Open Terminal
+     // Here", which Dolphin shows among them
+     for (int i = 0; i < m_serviceModel->rowCount(); ++i) {
+@@ -594,6 +637,28 @@ QTreeWidgetItem *ContextMenuSettingsPage::createOrderItem(const QString &entry)
+         font.setItalic(true);
+         item->setFont(0, font);
+         item->setForeground(0, palette().placeholderText());
++    } else if (m_dropOrderShown) {
++        // The entries of KIO's drop menu, named by KIO's texts
++        if (entry == QLatin1String("_move")) {
++            item->setText(0, KLocalizedString::removeAcceleratorMarker(i18nd("kio6", "&Move Here")));
++            icon = QStringLiteral("edit-move");
++        } else if (entry == QLatin1String("_copy")) {
++            item->setText(0, KLocalizedString::removeAcceleratorMarker(i18nd("kio6", "&Copy Here")));
++            icon = QStringLiteral("edit-copy");
++        } else if (entry == QLatin1String("_link")) {
++            item->setText(0, KLocalizedString::removeAcceleratorMarker(i18nd("kio6", "&Link Here")));
++            icon = QStringLiteral("edit-link");
++        } else if (entry == QLatin1String(ServicesEntry)) {
++            item->setText(0, i18nc("@item:inlistbox", "Other Actions"));
++            item->setToolTip(0, i18nc("@info:tooltip", "The actions of plugins, such as Move Into New Folder"));
++            icon = QStringLiteral("view-more-symbolic");
++        } else if (entry == QLatin1String("_cancel")) {
++            item->setText(0, KLocalizedString::removeAcceleratorMarker(i18nd("kio6", "C&ancel")));
++            icon = QStringLiteral("process-stop");
++        } else {
++            delete item;
++            return nullptr;
++        }
+     } else if (entry == QLatin1String("_open_with")) {
+         item->setText(0, i18nc("@item:inlistbox", "Open With"));
+         icon = QStringLiteral("system-run");
+diff --git a/src/settings/contextmenu/contextmenusettingspage.h b/src/settings/contextmenu/contextmenusettingspage.h
+index bf2e3e9..958a3b7 100644
+--- a/src/settings/contextmenu/contextmenusettingspage.h
++++ b/src/settings/contextmenu/contextmenusettingspage.h
+@@ -71,12 +71,13 @@ private:
+     void setEntryVisible(const QString &id, bool visible);
+ 
+     /**
+-     * Creates the tab that orders the context menu of items.
++     * Creates the tab that orders the context menu of items and the drop menu.
+      */
+     QWidget *createOrderTab();
+ 
+     /**
+-     * Fills the order list from an order such as ContextMenuSettings::itemOrder().
++     * Fills the order list from an order such as ContextMenuSettings::itemOrder(), of the menu
++     * that m_dropOrderShown says.
+      */
+     void loadOrder(const QStringList &order);
+ 
+@@ -106,6 +107,10 @@ private:
+     const QStringList m_actionIds;
+     QTreeWidget *m_orderTree;
+     QTreeWidgetItem *m_servicesItem;
++    // Whether the order list shows the drop menu rather than the context menu of items
++    bool m_dropOrderShown;
++    // The order of the menu that the order list doesn't show
++    QStringList m_otherOrder;
+ };
+ 
+ #endif
+diff --git a/src/settings/dolphin_contextmenusettings.kcfg b/src/settings/dolphin_contextmenusettings.kcfg
+index a245ffa..3aa98ac 100644
+--- a/src/settings/dolphin_contextmenusettings.kcfg
++++ b/src/settings/dolphin_contextmenusettings.kcfg
+@@ -61,5 +61,10 @@
+             <label>Order of the entries in the context menu of items, "-" being a separator.</label>
+             <default>open_in_new_tab,open_in_new_window,open_in_split_view,_open_with,compressfileitemaction,extractfileitemaction,-,_create_new,-,_open_path,-,show_target,-,_services,_version_control,_copy_to_move_to,copy_to_inactive_split_view,move_to_inactive_split_view,-,edit_cut,edit_copy,copy_location,edit_paste,duplicate,renamefile,add_to_places,-,_delete,-,properties</default>
+         </entry>
++        <!-- The default is KIO's own order. -->
++        <entry name="DropOrder" type="StringList">
++            <label>Order of the entries in the menu that asks what to do on drop, "-" being a separator.</label>
++            <default>_move,_copy,_link,-,_services,-,_cancel</default>
++        </entry>
+     </group>
+ </kcfg>
+diff --git a/src/views/draganddrophelper.cpp b/src/views/draganddrophelper.cpp
+index b3817ca..25ea6cb 100644
+--- a/src/views/draganddrophelper.cpp
++++ b/src/views/draganddrophelper.cpp
+@@ -7,14 +7,76 @@
+ 
+ #include "draganddrophelper.h"
+ 
++#include "dolphin_contextmenusettings.h"
++
+ #include <KIO/DropJob>
+ #include <KJobWidgets>
+ 
++#include <QApplication>
+ #include <QDBusConnection>
+ #include <QDBusMessage>
+ #include <QDropEvent>
++#include <QMenu>
+ #include <QMimeData>
+ 
++namespace
++{
++/**
++ * Puts the entries of KIO's menu that asks what to do on drop in the order of
++ * ContextMenuSettings::dropOrder(), before the menu shows.
++ */
++void orderDropMenu()
++{
++    // KIO emits DropJob::popupMenuAboutToShow() between filling the menu and showing it, and
++    // doesn't hand out the menu, which has no parent.
++    QMenu *menu = nullptr;
++    for (QWidget *widget : QApplication::topLevelWidgets()) {
++        if (widget->inherits("KIO::DropMenu") && !widget->isVisible() && !widget->property("grampusOrdered").toBool()) {
++            menu = static_cast<QMenu *>(widget);
++        }
++    }
++    if (!menu) {
++        return;
++    }
++    menu->setProperty("grampusOrdered", true);
++
++    // KIO's menu has the move, copy and link actions with their Qt::DropAction as data, then the
++    // actions of the application and the plugins, and ends with a separator and Cancel.
++    const QList<QAction *> actions = menu->actions();
++    QAction *cancelAction = actions.last();
++    QHash<Qt::DropAction, QAction *> dropActions;
++    QList<QAction *> otherActions;
++    for (QAction *action : actions) {
++        menu->removeAction(action);
++        if (action == cancelAction || action->isSeparator()) {
++            continue;
++        }
++        if (action->data().metaType() == QMetaType::fromType<Qt::DropAction>()) {
++            dropActions.insert(action->data().value<Qt::DropAction>(), action);
++        } else {
++            otherActions.append(action);
++        }
++    }
++
++    // An entry that the drop doesn't offer, such as moving out of a read-only folder, adds nothing.
++    for (const QString &entry : ContextMenuSettings::dropOrder()) {
++        if (entry == QLatin1String("-")) {
++            menu->addSeparator();
++        } else if (entry == QLatin1String("_move") && dropActions.contains(Qt::MoveAction)) {
++            menu->addAction(dropActions.value(Qt::MoveAction));
++        } else if (entry == QLatin1String("_copy") && dropActions.contains(Qt::CopyAction)) {
++            menu->addAction(dropActions.value(Qt::CopyAction));
++        } else if (entry == QLatin1String("_link") && dropActions.contains(Qt::LinkAction)) {
++            menu->addAction(dropActions.value(Qt::LinkAction));
++        } else if (entry == QLatin1String("_services")) {
++            menu->addActions(otherActions);
++        } else if (entry == QLatin1String("_cancel")) {
++            menu->addAction(cancelAction);
++        }
++    }
++}
++}
++
+ QHash<QUrl, bool> DragAndDropHelper::m_urlListMatchesUrlCache;
+ 
+ bool DragAndDropHelper::urlListMatchesUrl(const QList<QUrl> &urls, const QUrl &destUrl)
+@@ -61,6 +123,7 @@ KIO::DropJob *DragAndDropHelper::dropUrls(const QUrl &destUrl, QDropEvent *event
+         // Drop into a directory or a desktop-file
+         KIO::DropJob *job = KIO::drop(rightDrag ? &askingEvent : event, destUrl, dropjobFlags);
+         KJobWidgets::setWindow(job, window);
++        QObject::connect(job, &KIO::DropJob::popupMenuAboutToShow, job, &orderDropMenu);
+         return job;
+     }
+ 
